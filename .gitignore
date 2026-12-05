@@ -32,3 +32,4 @@ Thumbs.db
 .workbuddy/memory/
 .claude/worktrees/
 .worktrees/
+.test-temp/
