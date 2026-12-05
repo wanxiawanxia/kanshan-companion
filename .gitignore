@@ -29,4 +29,6 @@ logs/
 .DS_Store
 Thumbs.db
 .workbuddy/tmp/
+.workbuddy/memory/
 .claude/worktrees/
+.worktrees/

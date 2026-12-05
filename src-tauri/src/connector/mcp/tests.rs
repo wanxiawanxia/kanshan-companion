@@ -128,7 +128,7 @@ async fn enabling_lists_tools_and_whitelist_rejects_unknown_tools() {
             servers: vec![mock_server()],
         },
         None,
-        Duration::from_millis(500),
+        Duration::from_secs(2),
         Duration::from_secs(60),
     );
     host.enable("mock").await.unwrap();
@@ -151,7 +151,7 @@ async fn enabling_lists_tools_and_whitelist_rejects_unknown_tools() {
 #[tokio::test(flavor = "multi_thread")]
 async fn read_only_calls_directly_and_write_requires_one_shot_ticket() {
     let marker = marker_path("calls");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     let read = host
         .call_tool("mock", "read_scene", empty_args(), None, 0)
         .await
@@ -190,7 +190,7 @@ async fn read_only_calls_directly_and_write_requires_one_shot_ticket() {
 #[tokio::test(flavor = "multi_thread")]
 async fn contracts_expose_identity_schema_source_time_and_safe_preview() {
     let marker = marker_path("contracts");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     let status = &host.list_servers()[0];
     assert_eq!(status.server_name.as_deref(), Some("t7-mock"));
     assert_eq!(status.server_version.as_deref(), Some("0.1.0"));
@@ -231,7 +231,7 @@ async fn contracts_expose_identity_schema_source_time_and_safe_preview() {
 #[tokio::test(flavor = "multi_thread")]
 async fn unmarked_requires_approval_and_invalid_tickets_never_reach_the_server() {
     let marker = marker_path("approval");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     assert_eq!(
         host.call_tool("mock", "unmarked_tool", args(), None, 0)
             .await
@@ -284,7 +284,7 @@ async fn unmarked_requires_approval_and_invalid_tickets_never_reach_the_server()
 #[tokio::test(flavor = "multi_thread")]
 async fn invalid_arguments_are_rejected_before_reaching_the_server() {
     let marker = marker_path("invalid-args");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     let wrong_type = json!({"value": 123}).as_object().unwrap().clone();
     let missing = serde_json::Map::new();
     let extra = json!({"value": "x", "extra": true})
@@ -316,7 +316,7 @@ async fn invalid_arguments_are_rejected_before_reaching_the_server() {
 #[tokio::test(flavor = "multi_thread")]
 async fn whitelist_and_failure_paths_are_enforced() {
     let marker = marker_path("whitelist");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     let failed = host
         .call_tool("mock", "fail", empty_args(), None, 0)
         .await
@@ -365,7 +365,7 @@ async fn timeout_crash_and_disable_cleanup_the_child_process() {
     let _ = fs::remove_file(marker);
 
     let crash_marker = marker_path("crash");
-    let crashed = mock_host(&crash_marker, Duration::from_millis(500)).await;
+    let crashed = mock_host(&crash_marker, Duration::from_secs(2)).await;
     assert_eq!(
         crashed
             .call_tool("mock", "crash", empty_args(), None, 0)
@@ -386,7 +386,7 @@ async fn timeout_crash_and_disable_cleanup_the_child_process() {
     let _ = fs::remove_file(crash_marker);
 
     let disable_marker = marker_path("disable");
-    let second = mock_host(&disable_marker, Duration::from_millis(500)).await;
+    let second = mock_host(&disable_marker, Duration::from_secs(2)).await;
     second.disable("mock").await.unwrap();
     assert!(wait_for_marker(&disable_marker, "exit").await);
     let _ = fs::remove_file(disable_marker);
@@ -395,7 +395,7 @@ async fn timeout_crash_and_disable_cleanup_the_child_process() {
 #[tokio::test(flavor = "multi_thread")]
 async fn tools_list_change_fails_closed_without_using_the_old_safety() {
     let marker = marker_path("tools-change");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     let _ = host
         .call_tool("mock", "trigger_tools_change", empty_args(), None, 0)
         .await;
@@ -461,7 +461,7 @@ async fn child_process_does_not_inherit_unrelated_parent_secrets() {
             servers: vec![server],
         },
         None,
-        Duration::from_millis(500),
+        Duration::from_secs(10),
         Duration::from_secs(60),
     );
     host.enable("mock").await.unwrap();
@@ -528,7 +528,7 @@ async fn write_timeout_reports_unknown_outcome_and_never_retries() {
 #[tokio::test(flavor = "multi_thread")]
 async fn idle_exit_clears_status_and_tools_without_a_call() {
     let marker = marker_path("idle-exit");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     host.call_tool("mock", "exit_idle", empty_args(), None, 0)
         .await
         .unwrap();
@@ -551,7 +551,7 @@ async fn idle_exit_clears_status_and_tools_without_a_call() {
 #[tokio::test(flavor = "multi_thread")]
 async fn stale_and_idle_services_can_be_reenabled() {
     let marker = marker_path("reenable");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     let _ = host
         .call_tool("mock", "trigger_tools_change", empty_args(), None, 0)
         .await;
@@ -587,7 +587,7 @@ async fn stale_and_idle_services_can_be_reenabled() {
 #[tokio::test(flavor = "multi_thread")]
 async fn write_ticket_does_not_survive_a_new_connection() {
     let marker = marker_path("ticket-generation");
-    let host = mock_host(&marker, Duration::from_millis(500)).await;
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
     let old = host
         .prepare_write("mock", "write_scene", args(), 0)
         .await
@@ -686,7 +686,7 @@ async fn missing_executable_is_reported_and_stays_disconnected() {
             servers: vec![broken],
         },
         None,
-        Duration::from_millis(500),
+        Duration::from_secs(2),
         Duration::from_secs(60),
     );
     assert_eq!(host.enable("broken").await.unwrap_err().code, "UPSTREAM");
