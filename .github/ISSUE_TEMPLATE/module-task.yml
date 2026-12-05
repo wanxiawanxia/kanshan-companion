@@ -1,0 +1,60 @@
+name: 模块开发任务
+description: 记录一个 P0/P1 模块的范围、依赖、验收和准备事项
+title: "[模块] "
+labels: ["module"]
+body:
+  - type: input
+    id: branch
+    attributes:
+      label: 对应分支
+      placeholder: feature/task-core
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目标与用户价值
+      description: 这个模块完成后，用户能做什么？
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 本期范围
+      placeholder: |
+        - [ ] 具体能力 1
+        - [ ] 具体能力 2
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: 明确不做
+      placeholder: 哪些内容不属于本模块或本期？
+    validations:
+      required: true
+  - type: textarea
+    id: prerequisites
+    attributes:
+      label: 开工前准备与外部依赖
+      placeholder: |
+        - [ ] OpenSpec proposal/design/tasks 已合并
+        - [ ] 测试样本 / mock / 账号 / 设备已就绪
+        - [ ] 新依赖已获明确批准
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      placeholder: |
+        - [ ] 可复现的正常路径
+        - [ ] 失败、取消、重启、权限拒绝路径
+        - [ ] pnpm gate / Rust test / E2E / 安装版验收
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 验证证据
+      description: 完成后填写命令结果、截图、安装版记录和已知限制。

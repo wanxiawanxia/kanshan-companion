@@ -4,6 +4,11 @@ import re
 import sys
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
 ROOT = Path(__file__).resolve().parents[1]
 SPECS = sorted((ROOT / "openspec" / "specs").glob("*/spec.md"))
 BANNED = ["Tauri", "React", "SQLite", "Rust", "vitest", "ESLint", "pnpm", "JSON", "HTTP", "API", "数据库表"]

@@ -4,6 +4,11 @@
   "version": "0.1.7",
   "type": "module",
   "description": "看山·共进 —— 桌面数字伙伴（知乎黑客松 S3）",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22.12.0 <25",
+    "pnpm": ">=10 <13"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
