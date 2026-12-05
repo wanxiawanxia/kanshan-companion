@@ -29,6 +29,7 @@ function sampleFeedback() {
     cardId: "demo-card-1",
     taskStatus: "SUCCEEDED",
     usedCardIds: ["demo-card-1"],
+    verification: "TASK_VERIFIED",
     result: "useful",
     environment: "Blender 4.3",
     cost: "约 2 分钟"
@@ -69,10 +70,11 @@ describe("工作台本地存储", () => {
     const feedback = sampleFeedback();
     expect(
       saveWorkspaceState(storage, {
-        version: 3,
+        version: 4,
         adopted: ["demo-card-1"],
-        feedback: { version: 1, records: [feedback] },
-        draft: "# 草稿",
+        feedback: { version: 2, records: [feedback] },
+        drafts: { "demo-card-1": "# 草稿" },
+        legacyDraft: null,
         memory: sampleMemory(),
         onboarding: sampleOnboarding()
       })
@@ -80,7 +82,7 @@ describe("工作台本地存储", () => {
     const loaded = loadWorkspaceState(storage);
     expect(loaded.adopted).toEqual(["demo-card-1"]);
     expect(loaded.feedback.records).toHaveLength(1);
-    expect(loaded.draft).toBe("# 草稿");
+    expect(loaded.drafts["demo-card-1"]).toBe("# 草稿");
     expect(loaded.memory.items).toHaveLength(1);
     expect(loaded.memory.items[0]?.text).toBe("平时折腾：Blender");
     expect(loaded.memory.dismissedFingerprints).toEqual([
@@ -104,10 +106,11 @@ describe("工作台本地存储", () => {
       })
     );
     const loaded = loadWorkspaceState(storage);
-    expect(loaded.version).toBe(3);
+    expect(loaded.version).toBe(4);
     expect(loaded.adopted).toEqual([]);
     expect(loaded.feedback.records).toHaveLength(1);
-    expect(loaded.draft).toBe("# 旧草稿");
+    expect(loaded.legacyDraft).toBe("# 旧草稿");
+    expect(loaded.drafts).toEqual({});
     expect(loaded.memory.items).toEqual([]);
     expect(loaded.onboarding.step).toBe("greet");
   });
@@ -120,10 +123,11 @@ describe("工作台本地存储", () => {
     storage.setItem(
       "kanshan.workspace.v1",
       JSON.stringify({
-        version: 4,
+        version: 5,
         adopted: [],
-        feedback: { version: 1, records: [] },
-        draft: null,
+        feedback: { version: 2, records: [] },
+        drafts: {},
+        legacyDraft: null,
         memory: sampleMemory(),
         onboarding: sampleOnboarding()
       })
@@ -148,7 +152,8 @@ describe("工作台本地存储", () => {
     const loaded = loadWorkspaceState(storage);
     expect(loaded.adopted).toEqual(["demo-card-2"]);
     expect(loaded.feedback.records).toHaveLength(1);
-    expect(loaded.draft).toBe("# 草稿");
+    expect(loaded.legacyDraft).toBe("# 草稿");
+    expect(loaded.drafts).toEqual({});
     expect(loaded.memory).toEqual(DEFAULT_WORKSPACE_STATE.memory);
     expect(loaded.onboarding).toEqual(DEFAULT_WORKSPACE_STATE.onboarding);
   });
@@ -159,10 +164,12 @@ describe("工作台本地存储", () => {
       ...DEFAULT_WORKSPACE_STATE,
       adopted: ["demo-card-2"]
     });
-    expect(updateWorkspaceState(storage, { draft: "只更新草稿" })).toBe(true);
+    expect(
+      updateWorkspaceState(storage, { drafts: { "demo-card-2": "只更新草稿" } })
+    ).toBe(true);
     const loaded = loadWorkspaceState(storage);
     expect(loaded.adopted).toEqual(["demo-card-2"]);
-    expect(loaded.draft).toBe("只更新草稿");
+    expect(loaded.drafts["demo-card-2"]).toBe("只更新草稿");
   });
 
   it("写入失败时返回 false，不抛出", () => {

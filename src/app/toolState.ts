@@ -36,7 +36,7 @@ export function buildToolItems(workspace: DemoWorkspace): ToolItem[] {
       cards[index];
     if (!match) return;
     items.push({
-      id: `demo-card-${index + 1}`,
+      id: view.sourceId,
       view,
       seat: match.seat,
       card: match.card
@@ -106,6 +106,13 @@ export function matchesQuery(item: ToolItem, query: string): boolean {
     tokens.some((token) => haystack.includes(token)) ||
     haystack.includes(needle)
   );
+}
+
+export function reconcileSelectedId(
+  items: readonly ToolItem[],
+  selectedId: string | null
+): string | null {
+  return items.find((item) => item.id === selectedId)?.id ?? items[0]?.id ?? null;
 }
 
 export function filterItems(
