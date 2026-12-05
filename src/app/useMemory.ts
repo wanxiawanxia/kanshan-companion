@@ -9,6 +9,7 @@ import {
   type MemoryItem,
   type MemoryRecallHit
 } from "../memory";
+import { demoLegacyCardIds } from "./workspace";
 import {
   DEFAULT_WORKSPACE_STATE,
   browserWorkspaceStorage,
@@ -25,7 +26,9 @@ const MESSAGES: Record<string, string> = {
 
 function readSaved() {
   const storage = browserWorkspaceStorage();
-  return storage ? loadWorkspaceState(storage) : DEFAULT_WORKSPACE_STATE;
+  return storage
+    ? loadWorkspaceState(storage, { legacyCardIds: demoLegacyCardIds() })
+    : DEFAULT_WORKSPACE_STATE;
 }
 
 export interface MemoryView {
