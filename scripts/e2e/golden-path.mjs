@@ -1,12 +1,13 @@
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { chromium } from "@playwright/test";
 
 process.noDeprecation = true;
-const PORT = 4174;
-const BASE = `http://localhost:${PORT}/?view=workbench`;
+let PORT = 0;
+let BASE = "";
 const PNPM = "pnpm";
 const WINDOWS_SHELL = process.platform === "win32";
 
@@ -60,6 +61,25 @@ async function launchBrowser() {
     }
     return chromium.launch({ headless: true, executablePath });
   }
+}
+
+async function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      if (!address || typeof address === "string") {
+        probe.close(() => reject(new Error("无法分配 E2E 端口")));
+        return;
+      }
+      const port = address.port;
+      probe.close((error) => {
+        if (error) reject(error);
+        else resolve(port);
+      });
+    });
+  });
 }
 
 async function waitForServer() {
@@ -133,6 +153,9 @@ async function activeLabel(page) {
 let server;
 let browser;
 try {
+  PORT = await findFreePort();
+  BASE = `http://localhost:${PORT}/?view=workbench`;
+  log(`E2E 使用空闲端口 ${PORT}`);
   execFileSync(PNPM, ["build"], { stdio: "inherit", shell: WINDOWS_SHELL });
   server = spawn(
     PNPM,
@@ -211,6 +234,20 @@ try {
   assert((await page.locator(".tool-msg").count()) === 0, "示例问题不自动发送");
   await ask.fill("");
 
+  await page.locator(".tool-items li").nth(0).click();
+  await ask.fill("64球");
+  assert((await page.locator(".tool-items li").count()) === 1, "搜索筛出第二项");
+  assert((await page.locator(".tool-detail").innerText()).includes("64球"), "筛选时详情展示有效选中项");
+  await ask.fill("");
+  await page.waitForFunction(() =>
+    document
+      .querySelector('.tool-items li button[aria-current="true"]')
+      ?.textContent?.includes("64球")
+  );
+  const detailAfterClear = await page.locator(".tool-detail").innerText();
+  assert(detailAfterClear.includes("64球"), "清空搜索后保留刚才的有效选中项");
+  await page.locator(".tool-items li").nth(0).click();
+
   await page.getByRole("button", { name: "完成", exact: true }).click();
   assert(
     (await page.locator(".tool-onboarding").count()) === 0,
@@ -235,10 +272,9 @@ try {
   await page.getByLabel("成本").fill("约 2 分钟");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "保存实践", exact: true }).click();
-  assert(
-    (await page.locator(".tool-detail").innerText()).includes("1 条本地实践"),
-    "实践记录已保存"
-  );
+  const practiceText = await page.locator(".tool-detail").innerText();
+  assert(practiceText.includes("1 条本地实践"), "实践记录已保存");
+  assert(practiceText.includes("用户自报"), "实践记录明确标注用户自报");
   await page.getByRole("tab", { name: "已实践" }).click();
   assert((await page.locator(".tool-items li").count()) === 1, "已实践筛选一条");
   await page.getByRole("tab", { name: "全部" }).click();
@@ -253,6 +289,11 @@ try {
     (await page.locator(".tool-stages li.on").innerText()) === "回流",
     "阶段推进到回流"
   );
+
+  await page.locator(".tool-items li").nth(1).locator("button").click();
+  assert((await page.getByLabel("回答草稿").count()) === 0, "切换经验后不显示另一张经验的草稿");
+  await page.locator(".tool-items li").nth(0).locator("button").click();
+  assert((await page.getByLabel("回答草稿").inputValue()) === draft, "返回原经验恢复其独立草稿");
 
   await page.getByRole("button", { name: "生成反馈文本", exact: true }).click();
   const feedback = await page.getByLabel("反馈文本").inputValue();
@@ -425,6 +466,25 @@ try {
   const restoredMemory = await page.locator(".tool-drawer").innerText();
   assert(restoredMemory.includes("已确认 1 条"), "重启后恢复已确认记忆");
   assert(restoredMemory.includes("待确认 0 条"), "重启后不恢复待确认候选");
+  await page.keyboard.press("Escape");
+
+  await page.evaluate(() => {
+    const key = "kanshan.workspace.v1";
+    const raw = window.localStorage.getItem(key);
+    if (!raw) throw new Error("workspace state missing");
+    const state = JSON.parse(raw);
+    state.legacyDraft = "# 未关联旧草稿\n请自行归档";
+    window.localStorage.setItem(key, JSON.stringify(state));
+  });
+  await page.reload();
+  await page.waitForSelector(".tool-items li");
+  await page.getByRole("button", { name: "设置", exact: true }).click();
+  const legacyDraft = page.getByLabel("未关联经验的旧草稿");
+  assert((await legacyDraft.count()) === 1, "设置区显示未关联旧草稿");
+  assert((await legacyDraft.inputValue()).includes("请自行归档"), "旧草稿内容完整保留");
+  await page.getByRole("button", { name: "删除旧草稿", exact: true }).click();
+  await page.getByRole("button", { name: "确认删除", exact: true }).click();
+  assert((await page.getByLabel("未关联经验的旧草稿").count()) === 0, "旧草稿经确认后可删除");
   await page.keyboard.press("Escape");
 
   for (const width of [960, 1180, 1600]) {

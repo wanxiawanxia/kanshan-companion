@@ -12,6 +12,7 @@ interface AskPanelProps {
   readonly memoryHits: readonly MemoryRecallHit[];
   readonly onIgnoreMemory: (memoryId: string) => void;
   readonly onProcess: () => void;
+  readonly onQueryChange: (value: string) => void;
   readonly onOpenSettings: () => void;
 }
 
@@ -22,6 +23,7 @@ export function AskPanel({
   memoryHits,
   onIgnoreMemory,
   onProcess,
+  onQueryChange,
   onOpenSettings
 }: AskPanelProps) {
   const composing = useRef(false);
@@ -49,7 +51,7 @@ export function AskPanel({
       <textarea
         className="tool-ask-input"
         value={chat.draft}
-        onChange={(event) => chat.setDraft(event.target.value)}
+        onChange={(event) => onQueryChange(event.target.value)}
         onKeyDown={onKeyDown}
         onCompositionStart={() => {
           composing.current = true;

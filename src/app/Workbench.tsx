@@ -18,9 +18,11 @@ import {
   filterItems,
   itemTitle,
   matchesQuery,
+  reconcileSelectedId,
   type FilterId,
   type ToolItem
 } from "./toolState";
+import { draftForCard } from "./drafts";
 import { useMemory } from "./useMemory";
 import { useWorkspaceState } from "./useWorkspaceState";
 import { sampleQuestion } from "./workspace";
@@ -51,15 +53,40 @@ export function Workbench() {
   const [contextLabel, setContextLabel] = useState<string | null>(null);
   const [memoryHits, setMemoryHits] = useState<readonly MemoryRecallHit[]>([]);
 
-  const visible = useMemo(
-    () =>
-      filterItems(ws.items, filter, ws.adopted, ws.practiced).filter((item) =>
-        matchesQuery(item, chat.draft)
+  const itemsFor = useCallback(
+    (query: string, nextFilter: FilterId) =>
+      filterItems(ws.items, nextFilter, ws.adopted, ws.practiced).filter((item) =>
+        matchesQuery(item, query)
       ),
-    [ws.items, filter, ws.adopted, ws.practiced, chat.draft]
+    [ws.items, ws.adopted, ws.practiced]
   );
+  const visible = useMemo(
+    () => itemsFor(chat.draft, filter),
+    [itemsFor, chat.draft, filter]
+  );
+  const effectiveSelectedId = reconcileSelectedId(visible, selectedId);
   const selected =
-    visible.find((item) => item.id === selectedId) ?? visible[0] ?? null;
+    visible.find((item) => item.id === effectiveSelectedId) ?? null;
+
+  const handleQueryChange = useCallback(
+    (value: string) => {
+      setSelectedId((current) =>
+        reconcileSelectedId(itemsFor(value, filter), current)
+      );
+      chat.setDraft(value);
+    },
+    [chat, itemsFor, filter]
+  );
+
+  const handleFilterChange = useCallback(
+    (nextFilter: FilterId) => {
+      setSelectedId((current) =>
+        reconcileSelectedId(itemsFor(chat.draft, nextFilter), current)
+      );
+      setFilter(nextFilter);
+    },
+    [chat.draft, itemsFor]
+  );
 
   useEffect(() => {
     let active = true;
@@ -88,7 +115,7 @@ export function Workbench() {
   const stage = deriveStage({
     adopted: ws.adopted,
     practiced: ws.practiced,
-    hasDraft: Boolean(ws.draft)
+    hasDraft: Object.values(ws.drafts).some((draft) => draft.trim().length > 0)
   });
   const pet = resolveCompanionAsset(chat.presentation.asset, chat.reducedMotion);
 
@@ -113,7 +140,20 @@ export function Workbench() {
   );
 
   if (!ws.loaded) {
-    return <main className="tool-loading">加载经验…</main>;
+    return (
+      <main className="tool-loading" role="alert">
+        {ws.loadError ? (
+          <>
+            <p>经验加载失败，请重试。</p>
+            <button type="button" className="tool-btn" onClick={ws.retryLoad}>
+              重试加载
+            </button>
+          </>
+        ) : (
+          "加载经验…"
+        )}
+      </main>
+    );
   }
 
   return (
@@ -131,7 +171,7 @@ export function Workbench() {
               tables={ws.workspace.store}
               exampleQuestion={sampleQuestion(ws.workspace)}
               onInterest={(interest) => memory.propose(interestFact(interest))}
-              onExample={(question) => chat.setDraft(question)}
+              onExample={(question) => handleQueryChange(question)}
             />
           ) : null}
           <AskPanel
@@ -141,16 +181,17 @@ export function Workbench() {
             memoryHits={memoryHits}
             onIgnoreMemory={onIgnoreMemory}
             onProcess={() => void onProcess()}
+            onQueryChange={handleQueryChange}
             onOpenSettings={() => setDrawerOpen(true)}
           />
           <ExperienceList
             items={ws.items}
             filter={filter}
             query={chat.draft}
-            selectedId={selected?.id ?? null}
+            selectedId={effectiveSelectedId}
             adopted={ws.adopted}
             practiced={ws.practiced}
-            onFilter={setFilter}
+            onFilter={handleFilterChange}
             onSelect={setSelectedId}
           />
           {memory.pending.length > 0 ? (
@@ -173,7 +214,7 @@ export function Workbench() {
           adopted={selected ? ws.adopted.includes(selected.id) : false}
           practiced={selected ? ws.practiced.includes(selected.id) : false}
           practiceRecords={selected ? ws.listPractice(selected.id) : []}
-          draft={ws.draft}
+          draft={selected ? draftForCard(ws.drafts, selected.id) : null}
           onToggleAdopt={() => {
             if (selected) ws.toggleAdopt(selected.id);
           }}
@@ -185,7 +226,9 @@ export function Workbench() {
             if (record) memory.propose(practiceFact(record, selected));
             return true;
           }}
-          onDraftChange={(value) => ws.setDraft(value)}
+          onDraftChange={(value) => {
+            if (selected) ws.setDraft(selected.id, value);
+          }}
         />
       </main>
       <SettingsDrawer
@@ -194,6 +237,8 @@ export function Workbench() {
         model={chat.model}
         version={VERSION}
         memory={memory}
+        legacyDraft={ws.legacyDraft}
+        onDiscardLegacyDraft={ws.discardLegacyDraft}
         onClose={() => setDrawerOpen(false)}
         onModelChange={() => {
           void chat.refresh();
