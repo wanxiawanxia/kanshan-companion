@@ -17,17 +17,29 @@ mod tray;
 mod window;
 
 pub fn run() {
-    let task_service = match task_core::TaskDatabase::open_default() {
+    let (task_service, chat_history, chat_state) = match task_core::TaskDatabase::open_default() {
         Ok(db) => {
-            let service = Arc::new(task_core::TaskService::new(Arc::new(db)));
+            let db = Arc::new(db);
+            let service = Arc::new(task_core::TaskService::new(Arc::clone(&db)));
             if let Err(error) = service.recover_after_restart() {
                 tracing::warn!(code = error.code(), "task recovery failed");
             }
-            Some(service)
+            let history = chat::ChatHistory::new(Arc::clone(&db));
+            match history.load_session(chat::MAIN_SESSION) {
+                Ok(loaded) => (
+                    Some(service),
+                    Some(history),
+                    chat::ChatState::restore(loaded.messages, loaded.last_seq.saturating_add(1)),
+                ),
+                Err(error) => {
+                    tracing::error!(code = error.code, "chat history unavailable");
+                    (Some(service), None, chat::ChatState::default())
+                }
+            }
         }
         Err(error) => {
             tracing::error!(code = error.code(), "task database unavailable");
-            None
+            (None, None, chat::ChatState::default())
         }
     };
 
@@ -35,7 +47,8 @@ pub fn run() {
         .plugin(single_instance::plugin())
         .manage(Mutex::new(app_state::ShellState::default()))
         .manage(model::ModelSettings::new())
-        .manage(chat::ChatState::default())
+        .manage(chat_state)
+        .manage(chat_history)
         .manage(task_service)
         .invoke_handler(tauri::generate_handler![
             commands::shell_get_state,

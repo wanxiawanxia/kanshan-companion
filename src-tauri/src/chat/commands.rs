@@ -1,12 +1,13 @@
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::error::{AppError, AppResult};
-use crate::model::{ModelClient, ModelConfig, ModelMessage, ModelSettings, StreamEvent, SYSTEM_PROMPT};
+use crate::model::{
+    ModelClient, ModelConfig, ModelMessage, ModelSettings, StreamEvent, SYSTEM_PROMPT,
+};
 use crate::window::{BUBBLE_LABEL, WORKBENCH_LABEL};
 
-use super::protocol::{
-    ChatMessage, ChatMessageEvent, ChatSnapshot, ChatStatusEvent, MAIN_SESSION,
-};
+use super::history::ChatHistory;
+use super::protocol::{ChatMessage, ChatMessageEvent, ChatSnapshot, ChatStatusEvent, MAIN_SESSION};
 use super::state::{ChatState, StartResult, StartedExchange};
 
 fn ensure_chat_window(window: &WebviewWindow) -> AppResult<()> {
@@ -18,6 +19,13 @@ fn ensure_chat_window(window: &WebviewWindow) -> AppResult<()> {
         ));
     }
     Ok(())
+}
+
+fn require_history(state: &State<'_, Option<ChatHistory>>) -> AppResult<ChatHistory> {
+    state
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| AppError::new("CHAT_HISTORY_UNAVAILABLE", "聊天历史暂时不可用"))
 }
 
 fn ensure_main_session(session_id: &str) -> AppResult<()> {
@@ -60,8 +68,10 @@ pub fn get_chat_snapshot(
     window: WebviewWindow,
     state: State<'_, ChatState>,
     settings: State<'_, ModelSettings>,
+    history: State<'_, Option<ChatHistory>>,
 ) -> AppResult<ChatSnapshot> {
     ensure_chat_window(&window)?;
+    require_history(&history)?;
     Ok(ChatSnapshot {
         session_id: MAIN_SESSION.to_string(),
         messages: state.snapshot()?,
@@ -76,6 +86,7 @@ pub fn send_message(
     app: AppHandle,
     state: State<'_, ChatState>,
     settings: State<'_, ModelSettings>,
+    history: State<'_, Option<ChatHistory>>,
     session_id: String,
     client_message_id: String,
     text: String,
@@ -83,6 +94,7 @@ pub fn send_message(
 ) -> AppResult<ChatMessage> {
     ensure_chat_window(&window)?;
     ensure_main_session(&session_id)?;
+    let history = require_history(&history)?;
     if let Some(existing) = state.find_user(&client_message_id)? {
         return Ok(existing);
     }
@@ -97,6 +109,15 @@ pub fn send_message(
         StartResult::Existing(existing) => return Ok(existing),
         StartResult::Started(started) => started,
     };
+    if let Err(error) = history.save_message(&started.user, started.user_seq) {
+        let _ = state.finish(
+            started.generation,
+            &started.assistant.message_id,
+            "error",
+            Some(error.code.clone()),
+        );
+        return Err(error);
+    }
     emit_message(&app, started.user_seq, started.user.clone());
     emit_message(&app, started.assistant_seq, started.assistant.clone());
     emit_status(
@@ -107,7 +128,7 @@ pub fn send_message(
     );
 
     let user = started.user.clone();
-    spawn_model_stream(app, config, key, started, context);
+    spawn_model_stream(app, config, key, started, context, history);
     Ok(user)
 }
 
@@ -117,6 +138,7 @@ fn spawn_model_stream(
     key: Option<String>,
     started: StartedExchange,
     context: Option<String>,
+    history: ChatHistory,
 ) {
     let assistant_id = started.assistant.message_id.clone();
     let generation = started.generation;
@@ -138,7 +160,15 @@ fn spawn_model_stream(
         let client = match ModelClient::new() {
             Ok(client) => client,
             Err(error) => {
-                finish_stream(&app_handle, &state, generation, &assistant_id, "error", Some(error.code));
+                finish_stream(
+                    &app_handle,
+                    &state,
+                    &history,
+                    generation,
+                    &assistant_id,
+                    "error",
+                    Some(error.code),
+                );
                 return;
             }
         };
@@ -179,13 +209,22 @@ fn spawn_model_stream(
             Err(error) if error.code == "MODEL_CANCELED" => ("cancelled", None),
             Err(error) => ("error", Some(error.code.clone())),
         };
-        finish_stream(&app_handle, &state, generation, &assistant_id, status, error_code);
+        finish_stream(
+            &app_handle,
+            &state,
+            &history,
+            generation,
+            &assistant_id,
+            status,
+            error_code,
+        );
     });
 }
 
 fn finish_stream(
     app: &AppHandle,
     state: &ChatState,
+    history: &ChatHistory,
     generation: u64,
     assistant_id: &str,
     status: &str,
@@ -194,6 +233,9 @@ fn finish_stream(
     if let Ok(Some((message, seq))) =
         state.finish(generation, assistant_id, status, error_code.clone())
     {
+        if let Err(error) = history.save_message(&message, seq) {
+            tracing::warn!(code = error.code, "assistant message was not persisted");
+        }
         emit_message(app, seq, message);
         emit_status(app, status, Some(assistant_id.to_string()), error_code);
     }
@@ -204,12 +246,17 @@ pub fn cancel_chat(
     window: WebviewWindow,
     app: AppHandle,
     state: State<'_, ChatState>,
+    history: State<'_, Option<ChatHistory>>,
     session_id: String,
     message_id: String,
 ) -> AppResult<()> {
     ensure_chat_window(&window)?;
     ensure_main_session(&session_id)?;
+    let history = require_history(&history)?;
     let (message, seq) = state.cancel(&message_id)?;
+    if let Err(error) = history.save_message(&message, seq) {
+        tracing::warn!(code = error.code, "cancelled message was not persisted");
+    }
     emit_message(&app, seq, message);
     emit_status(&app, "cancelled", Some(message_id), None);
     Ok(())

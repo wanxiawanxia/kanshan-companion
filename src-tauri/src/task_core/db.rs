@@ -61,7 +61,31 @@ CREATE INDEX idx_tasks_session_updated ON tasks(session_id, updated_at);
 CREATE INDEX idx_operations_task_state ON operations(task_id, state);
 "#;
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, INITIAL_SCHEMA)];
+const CHAT_HISTORY_SCHEMA: &str = r#"
+CREATE TABLE chat_sessions (
+    session_id TEXT PRIMARY KEY,
+    last_seq INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE chat_messages (
+    message_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES chat_sessions(session_id),
+    client_message_id TEXT,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    text TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('done', 'streaming', 'error', 'cancelled')),
+    error_code TEXT,
+    seq INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(session_id, seq)
+);
+
+CREATE INDEX idx_chat_messages_session_seq ON chat_messages(session_id, seq);
+"#;
+
+const MIGRATIONS: &[(i64, &str)] = &[(1, INITIAL_SCHEMA), (2, CHAT_HISTORY_SCHEMA)];
 
 pub struct TaskDatabase {
     conn: Mutex<Connection>,
@@ -242,7 +266,7 @@ mod tests {
                     row.get(0)
                 })
                 .unwrap();
-            assert_eq!(version, 1);
+            assert_eq!(version, 2);
             let table_count: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' \
@@ -252,6 +276,15 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(table_count, 4);
+            let chat_tables: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' \
+                     AND name IN ('chat_sessions', 'chat_messages')",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(chat_tables, 2);
             let foreign_keys: i64 = conn
                 .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
                 .unwrap();
@@ -277,7 +310,7 @@ mod tests {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(migration_count, 1);
+        assert_eq!(migration_count, 2);
         drop(reopened);
         remove_database(&path);
     }

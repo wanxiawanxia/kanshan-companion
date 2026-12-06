@@ -118,14 +118,29 @@ await workbench.waitForSelector(".tool-items li");
 assert((await workbench.locator(".tool-items li").count()) === 3, "三条快照经验");
 
 if (phase === "restart") {
+  await workbench.waitForFunction(
+    () =>
+      document.querySelector(".tool-thread")?.textContent?.includes("Blender 里沿 X 轴复制"),
+    null,
+    { timeout: 20000 }
+  );
+  const restoredThread = await workbench.locator(".tool-thread").innerText();
+  assert(restoredThread.includes("Blender 里沿 X 轴复制"), "重启后恢复用户消息");
+  assert(restoredThread.includes("回答"), "重启后恢复助手终态消息");
   assert(
     (await workbench.locator(".tool-onboarding").count()) === 0,
     "重启后不再显示首启"
   );
+  await workbench.getByRole("tab", { name: "已实践" }).click();
   assert(
-    (await workbench.locator(".tool-detail").innerText()).includes("1 条本地实践"),
+    (await workbench.locator(".tool-items li").count()) === 1,
     "重启后恢复实践记录"
   );
+  assert(
+    (await workbench.locator(".tool-detail").innerText()).includes("1 条本地实践"),
+    "重启后实践详情可读取"
+  );
+  await workbench.getByRole("tab", { name: "全部" }).click();
   assert(
     (await workbench.getByLabel("反馈文本").count()) === 0,
     "重启后不恢复反馈文本"

@@ -7,6 +7,7 @@ const ERROR_TEXT: Record<string, string> = {
   MODEL_NETWORK: "连不上模型服务，请检查地址和网络。",
   MODEL_TIMEOUT: "等太久了，先停一下。",
   CHAT_BUSY: "上一条还在说，等它结束再发。",
+  CHAT_HISTORY_UNAVAILABLE: "聊天历史暂时不可用；不会把空内容当成已恢复记录。",
   KEYRING_UNAVAILABLE: "系统凭据存储不可用，无法保存或读取密钥。",
   WINDOW_SCOPE: "这个窗口不能执行该操作。",
   INVALID_MESSAGE: "这条消息没有被接受，请修改后再试。",
