@@ -10,6 +10,7 @@ import { setCardDraft } from "./drafts";
 import { buildToolItems, type ToolItem } from "./toolState";
 import {
   createDemoWorkspace,
+  createLiveWorkspace,
   demoLegacyCardIds,
   tryLoadWorkspace,
   type DemoWorkspace
@@ -43,6 +44,9 @@ export interface WorkspaceView {
   readonly drafts: Readonly<Record<string, string>>;
   readonly legacyDraft: string | null;
   readonly persistFailed: boolean;
+  readonly liveLoading: boolean;
+  readonly liveError: string | null;
+  readonly searchLive: (query: string) => Promise<void>;
   readonly toggleAdopt: (id: string) => void;
   readonly submitPractice: (input: PracticeInput) => boolean;
   readonly listPractice: (cardId: string) => readonly PracticeFeedback[];
@@ -74,6 +78,8 @@ export function useWorkspaceState(): WorkspaceView {
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>(saved.drafts);
   const [legacyDraft, setLegacyDraft] = useState<string | null>(saved.legacyDraft);
   const [persistFailed, setPersistFailed] = useState(false);
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -90,6 +96,20 @@ export function useWorkspaceState(): WorkspaceView {
       active = false;
     };
   }, [loadAttempt]);
+
+  const searchLive = useCallback(async (query: string) => {
+    setLiveLoading(true);
+    setLiveError(null);
+    try {
+      const next = await createLiveWorkspace(query);
+      setWorkspace(next);
+      setLoadError(false);
+    } catch (caught) {
+      setLiveError(caught instanceof Error ? caught.message : "知乎实时检索失败");
+    } finally {
+      setLiveLoading(false);
+    }
+  }, []);
 
   const retryLoad = useCallback(() => {
     setLoadError(false);
@@ -195,6 +215,9 @@ export function useWorkspaceState(): WorkspaceView {
     drafts,
     legacyDraft,
     persistFailed,
+    liveLoading,
+    liveError,
+    searchLive,
     toggleAdopt,
     submitPractice,
     listPractice,

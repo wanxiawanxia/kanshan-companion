@@ -14,6 +14,9 @@ interface AskPanelProps {
   readonly onProcess: () => void;
   readonly onQueryChange: (value: string) => void;
   readonly onOpenSettings: () => void;
+  readonly onLiveSearch: () => void;
+  readonly liveLoading: boolean;
+  readonly liveError: string | null;
 }
 
 export function AskPanel({
@@ -24,7 +27,10 @@ export function AskPanel({
   onIgnoreMemory,
   onProcess,
   onQueryChange,
-  onOpenSettings
+  onOpenSettings,
+  onLiveSearch,
+  liveLoading,
+  liveError
 }: AskPanelProps) {
   const composing = useRef(false);
   const configured = chat.model?.configured === true;
@@ -78,6 +84,14 @@ export function AskPanel({
             打开设置
           </button>
         ) : null}
+        <button
+          type="button"
+          className="tool-btn"
+          onClick={onLiveSearch}
+          disabled={liveLoading || chat.draft.trim().length === 0}
+        >
+          {liveLoading ? "检索中…" : "知乎实时"}
+        </button>
         {chat.busy ? (
           <button
             type="button"
@@ -140,6 +154,11 @@ export function AskPanel({
             </article>
           ))}
         </div>
+      ) : null}
+      {liveError ? (
+        <p className="tool-error" role="alert">
+          {liveError}
+        </p>
       ) : null}
       {chat.errorCode ? (
         <p className="tool-error" role="alert">

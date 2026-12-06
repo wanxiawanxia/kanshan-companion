@@ -15,6 +15,7 @@ mod single_instance;
 pub mod task_core;
 mod tray;
 mod window;
+mod zhihu;
 
 pub fn run() {
     let (task_service, chat_history, chat_state) = match task_core::TaskDatabase::open_default() {
@@ -103,7 +104,11 @@ pub fn run() {
             connector::mcp::commands::mcp_cancel_write,
             connector::mcp::commands::mcp_prepare_restore,
             connector::mcp::commands::mcp_confirm_restore,
-            connector::mcp::commands::mcp_cancel_restore
+            connector::mcp::commands::mcp_cancel_restore,
+            zhihu::get_zhihu_config,
+            zhihu::save_zhihu_access_secret,
+            zhihu::clear_zhihu_access_secret,
+            zhihu::zhihu_search
         ])
         .setup(|app| {
             if let Some(companion) = app.get_webview_window(window::WINDOW_LABEL) {
