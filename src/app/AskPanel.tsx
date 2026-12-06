@@ -138,7 +138,8 @@ export function AskPanel({
       ) : null}
       {chat.messages.length > 0 ? (
         <div className="tool-thread" aria-live="polite">
-          {chat.messages.slice(-4).map((message) => (
+          <p className="tool-thread-meta">共 {chat.messages.length} 条对话</p>
+          {chat.messages.map((message) => (
             <article key={message.messageId} className={`tool-msg ${message.role}`}>
               <span className="tool-msg-role">
                 {message.role === "user" ? "你" : "看山 · 模型处理"}

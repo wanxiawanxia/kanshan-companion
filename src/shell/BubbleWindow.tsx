@@ -158,7 +158,13 @@ export function BubbleWindow() {
             </div>
           ) : null}
           {chat.messages.length > 2 ? (
-            <p className="bubble-more">还有 {chat.messages.length - 2} 条 · 到工作台</p>
+            <button
+              type="button"
+              className="bubble-more"
+              onClick={() => void openWorkbench()}
+            >
+              查看全部 {chat.messages.length} 条 →
+            </button>
           ) : null}
         </div>
 

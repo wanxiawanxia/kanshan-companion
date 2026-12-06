@@ -1046,8 +1046,14 @@
 .tool-thread {
   display: grid;
   gap: var(--s2);
-  max-height: 168px;
+  max-height: 320px;
   overflow: auto;
+}
+
+.tool-thread-meta {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11px;
 }
 
 .tool-msg {
