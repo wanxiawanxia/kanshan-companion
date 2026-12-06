@@ -83,6 +83,14 @@ impl ChatState {
         self.inner.lock().map_err(|_| lock_error())
     }
 
+    pub fn clear(&self) -> AppResult<()> {
+        let mut inner = self.lock()?;
+        inner.messages.clear();
+        inner.next_seq = 1;
+        inner.active = None;
+        Ok(())
+    }
+
     pub fn snapshot(&self) -> AppResult<Vec<ChatMessage>> {
         Ok(self.lock()?.messages.clone())
     }
@@ -281,6 +289,25 @@ impl ChatState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clear_resets_messages_and_sequence() {
+        let state = ChatState::default();
+        let StartResult::Started(started) =
+            state.start_exchange("client-clear", "hello").unwrap()
+        else {
+            panic!("expected started");
+        };
+        state
+            .append_delta(started.generation, &started.assistant.message_id, "hi")
+            .unwrap();
+        state
+            .finish(started.generation, &started.assistant.message_id, "done", None)
+            .unwrap();
+        state.clear().unwrap();
+        assert!(state.snapshot().unwrap().is_empty());
+        assert_eq!(state.last_seq().unwrap(), 0);
+    }
 
     #[test]
     fn restore_seeds_messages_and_continues_sequence() {

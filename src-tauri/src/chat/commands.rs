@@ -28,6 +28,13 @@ fn require_history(state: &State<'_, Option<ChatHistory>>) -> AppResult<ChatHist
         .ok_or_else(|| AppError::new("CHAT_HISTORY_UNAVAILABLE", "聊天历史暂时不可用"))
 }
 
+fn ensure_workbench(window: &WebviewWindow) -> AppResult<()> {
+    if window.label() != WORKBENCH_LABEL {
+        return Err(AppError::new("WINDOW_SCOPE", "该命令只允许工作台调用"));
+    }
+    Ok(())
+}
+
 fn ensure_main_session(session_id: &str) -> AppResult<()> {
     if session_id != MAIN_SESSION {
         return Err(AppError::new("INVALID_MESSAGE", "本轮只支持 main 会话"));
@@ -239,6 +246,21 @@ fn finish_stream(
         emit_message(app, seq, message);
         emit_status(app, status, Some(assistant_id.to_string()), error_code);
     }
+}
+
+#[tauri::command]
+pub fn clear_chat_history(
+    window: WebviewWindow,
+    state: State<'_, ChatState>,
+    history: State<'_, Option<ChatHistory>>,
+    session_id: String,
+) -> AppResult<()> {
+    ensure_workbench(&window)?;
+    ensure_main_session(&session_id)?;
+    let history = require_history(&history)?;
+    history.clear_session(&session_id)?;
+    state.clear()?;
+    Ok(())
 }
 
 #[tauri::command]

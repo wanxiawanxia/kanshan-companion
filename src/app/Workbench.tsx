@@ -275,6 +275,7 @@ export function Workbench() {
           void chat.refresh();
         }}
         onClearData={ws.clearAll}
+        onChatHistoryCleared={() => void chat.refresh()}
       />
     </div>
   );

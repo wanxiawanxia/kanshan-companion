@@ -77,6 +77,26 @@ impl ChatHistory {
         transaction.commit().map_err(history_unavailable)
     }
 
+    pub fn clear_session(&self, session_id: &str) -> AppResult<()> {
+        let mut conn = self.db.lock().map_err(history_unavailable)?;
+        let transaction = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(history_unavailable)?;
+        transaction
+            .execute(
+                "DELETE FROM chat_messages WHERE session_id = ?1",
+                [session_id],
+            )
+            .map_err(history_unavailable)?;
+        transaction
+            .execute(
+                "DELETE FROM chat_sessions WHERE session_id = ?1",
+                [session_id],
+            )
+            .map_err(history_unavailable)?;
+        transaction.commit().map_err(history_unavailable)
+    }
+
     pub fn load_session(&self, session_id: &str) -> AppResult<LoadedChatHistory> {
         let conn = self.db.lock().map_err(history_unavailable)?;
         let last_seq: u64 = conn

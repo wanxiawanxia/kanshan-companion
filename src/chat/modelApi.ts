@@ -74,6 +74,10 @@ export async function cancelChat(input: {
   await guard(() => invoke<unknown>("cancel_chat", input));
 }
 
+export async function clearChatHistory(sessionId: string): Promise<void> {
+  await guard(() => invoke<unknown>("clear_chat_history", { sessionId }));
+}
+
 export async function getModelConfig(): Promise<ModelConfigView> {
   return guard(async () => {
     const config = parseModelConfig(await invoke<unknown>("get_model_config"));
