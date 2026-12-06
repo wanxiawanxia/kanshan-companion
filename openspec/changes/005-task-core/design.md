@@ -28,7 +28,7 @@ src-tauri/src/task_core/
   tests.rs        # 内存/临时数据库与故障注入
 ```
 
-`TaskStore` 持有 `Arc<Mutex<Connection>>`。数据库操作保持短事务；async 命令通过 `tauri::async_runtime::spawn_blocking` 执行，禁止在网络或工具 await 期间持有数据库锁。
+`TaskDatabase` 持有 `Mutex<Connection>`。数据库使用 WAL、`foreign_keys=ON`、5 秒 busy timeout 与 `synchronous=FULL`，优先保证任务/操作记录在断电后的耐久性。数据库操作保持短事务；后续 async 命令通过 `tauri::async_runtime::spawn_blocking` 执行，禁止在网络或工具 await 期间持有数据库锁。
 
 ## 2. 数据模型
 

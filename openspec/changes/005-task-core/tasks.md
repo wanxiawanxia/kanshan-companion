@@ -18,7 +18,7 @@
 - 验收：首次建库、重复打开、迁移记录、损坏/不可写路径均有测试；不向前端暴露路径或 SQL
 - 禁止：前端直接 SQL；把数据库放到可由前端任意指定的位置；未经备份删除旧库
 - Route：严格
-- **状态：已完成 2026-12-06**　`rusqlite 0.43.0 + bundled` 与 7 个锁文件依赖加入；`TaskDatabase::open/open_default`、WAL/外键/busy timeout、初始 schema 与迁移记录、稳定错误码落地。3 个数据库测试先红后绿；全量 Rust 83 测试通过。尚未在 Tauri setup 中管理连接或注册命令（按 design 留到 T-C05）。
+- **状态：已完成 2026-12-06**　`rusqlite 0.43.0 + bundled` 与 7 个锁文件依赖加入；`TaskDatabase::open/open_default`、WAL/外键/busy timeout、初始 schema 与迁移记录、稳定错误码落地。数据库测试先红后绿；评审后补齐未来版本、迁移回滚/重试和 FULL 耐久测试，全量 Rust 85 测试通过。尚未在 Tauri setup 中管理连接或注册命令（按 design 留到 T-C05）。
 
 ## T-C03 状态机与事件仓储
 

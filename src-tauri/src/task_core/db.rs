@@ -58,8 +58,6 @@ CREATE TABLE operations (
 );
 
 CREATE INDEX idx_tasks_session_updated ON tasks(session_id, updated_at);
-CREATE INDEX idx_events_task_attempt_sequence
-    ON task_events(task_id, attempt_id, sequence);
 CREATE INDEX idx_operations_task_state ON operations(task_id, state);
 "#;
 
@@ -84,7 +82,7 @@ impl TaskDatabase {
             "PRAGMA foreign_keys = ON;
              PRAGMA busy_timeout = 5000;
              PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;",
+             PRAGMA synchronous = FULL;",
         )
         .map_err(TaskError::from)?;
 
@@ -134,16 +132,29 @@ pub fn default_database_path() -> Option<PathBuf> {
 }
 
 fn migrate(conn: &Connection) -> TaskResult<()> {
+    migrate_with(conn, MIGRATIONS)
+}
+
+fn migration_step_error(error: rusqlite::Error) -> TaskError {
+    let mapped = TaskError::from(error);
+    if matches!(mapped.code(), "TASK_STORE_CORRUPT" | "TASK_DB_BUSY") {
+        mapped
+    } else {
+        TaskError::migration_failed()
+    }
+}
+
+fn migrate_with(conn: &Connection, migrations: &[(i64, &str)]) -> TaskResult<()> {
     let latest: Option<i64> = conn
         .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
             row.get(0)
         })
         .map_err(TaskError::from)?;
-    if latest.unwrap_or(0) > MIGRATIONS.last().map(|(version, _)| *version).unwrap_or(0) {
+    if latest.unwrap_or(0) > migrations.last().map(|(version, _)| *version).unwrap_or(0) {
         return Err(TaskError::migration_failed());
     }
 
-    for (version, sql) in MIGRATIONS {
+    for (version, sql) in migrations {
         let applied: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
@@ -155,37 +166,44 @@ fn migrate(conn: &Connection) -> TaskResult<()> {
             continue;
         }
 
-        let transaction = conn
-            .unchecked_transaction()
-            .map_err(|_| TaskError::migration_failed())?;
+        let transaction = conn.unchecked_transaction().map_err(migration_step_error)?;
         transaction
             .execute_batch(sql)
-            .map_err(|_| TaskError::migration_failed())?;
+            .map_err(migration_step_error)?;
         transaction
             .execute(
                 "INSERT INTO schema_migrations(version, applied_at) \
                  VALUES (?1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
                 [version],
             )
-            .map_err(|_| TaskError::migration_failed())?;
-        transaction
-            .commit()
-            .map_err(|_| TaskError::migration_failed())?;
+            .map_err(migration_step_error)?;
+        transaction.commit().map_err(migration_step_error)?;
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::TaskDatabase;
+    use super::{migrate_with, TaskDatabase};
     use crate::task_core::TaskError;
+    use rusqlite::Connection;
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "kanshan-task-db-{}-{label}-{sequence}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 
     fn temp_path(label: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "kanshan-task-db-{}-{label}.sqlite3",
-            std::process::id()
-        ))
+        temp_dir(label).join("tasks.sqlite3")
     }
 
     fn open_error(path: &Path) -> TaskError {
@@ -196,9 +214,14 @@ mod tests {
     }
 
     fn remove_database(path: &PathBuf) {
-        let _ = std::fs::remove_file(path);
-        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
-        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+        if let Some(parent) = path.parent() {
+            if parent
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("kanshan-task-db-"))
+            {
+                std::fs::remove_dir_all(parent).unwrap();
+            }
+        }
     }
 
     #[test]
@@ -232,6 +255,10 @@ mod tests {
                 .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
                 .unwrap();
             assert!(busy_timeout >= 5_000);
+            let synchronous: i64 = conn
+                .query_row("PRAGMA synchronous", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(synchronous, 2, "FULL synchronous mode is required");
             let journal_mode: String = conn
                 .query_row("PRAGMA journal_mode", [], |row| row.get(0))
                 .unwrap();
@@ -253,7 +280,6 @@ mod tests {
     #[test]
     fn corrupt_database_is_reported_without_deleting_the_file() {
         let path = temp_path("corrupt");
-        remove_database(&path);
         std::fs::write(&path, b"this is not a sqlite database").unwrap();
 
         let error = open_error(&path);
@@ -267,13 +293,76 @@ mod tests {
 
     #[test]
     fn unavailable_parent_returns_stable_error() {
-        let blocker = temp_path("blocker");
-        let _ = std::fs::remove_file(&blocker);
+        let blocker = temp_dir("blocker").join("blocker.bin");
         std::fs::write(&blocker, b"not a directory").unwrap();
         let path = blocker.join("nested").join("tasks.sqlite3");
 
         let error = open_error(&path);
         assert_eq!(error.code(), "TASK_STORE_UNAVAILABLE");
-        let _ = std::fs::remove_file(&blocker);
+        std::fs::remove_dir_all(blocker.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn future_schema_version_is_rejected() {
+        let path = temp_path("future");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (
+                version INTEGER PRIMARY KEY,
+                applied_at TEXT NOT NULL
+            );
+            INSERT INTO schema_migrations(version, applied_at) VALUES (999, 'now');",
+        )
+        .unwrap();
+        drop(conn);
+
+        let error = open_error(&path);
+        assert_eq!(error.code(), "TASK_MIGRATION_FAILED");
+        remove_database(&path);
+    }
+
+    #[test]
+    fn failed_migration_rolls_back_and_can_be_retried() {
+        let path = temp_path("rollback");
+        let mut conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (
+                version INTEGER PRIMARY KEY,
+                applied_at TEXT NOT NULL
+            );",
+        )
+        .unwrap();
+
+        let broken = [(
+            1_i64,
+            "CREATE TABLE should_rollback(id INTEGER); INVALID SQL;",
+        )];
+        let error = migrate_with(&conn, &broken).unwrap_err();
+        assert_eq!(error.code(), "TASK_MIGRATION_FAILED");
+        let table_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'should_rollback'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(table_count, 0);
+        let migration_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(migration_count, 0);
+
+        let valid = [(1_i64, "CREATE TABLE retry_ok(id INTEGER);")];
+        migrate_with(&mut conn, &valid).unwrap();
+        let retry_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(retry_count, 1);
+        drop(conn);
+        remove_database(&path);
     }
 }
