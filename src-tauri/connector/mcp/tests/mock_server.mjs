@@ -85,7 +85,7 @@ rl.on("line", (line) => {
         ? {
             before: { value: "" },
             after: msg.params?.arguments ?? {},
-            restore: { value: "" }
+            restore: { tool: "write_scene", arguments: { value: "" } }
           }
         : undefined;
     send({

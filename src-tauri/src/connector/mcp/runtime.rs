@@ -27,6 +27,7 @@ struct RestoreState {
     attempt_id: String,
     server_id: String,
     tool: String,
+    restore_tool: Option<String>,
     restore_arguments: serde_json::Map<String, serde_json::Value>,
     before: serde_json::Value,
     after: serde_json::Value,
@@ -164,11 +165,22 @@ impl McpRuntime {
                     .and_then(|value| value.get("after"))
                     .cloned()
                     .unwrap_or(serde_json::Value::Null);
-                let restore_arguments = structured
+                let restore_object = structured
                     .as_ref()
                     .and_then(|value| value.get("restore"))
-                    .and_then(serde_json::Value::as_object)
-                    .cloned();
+                    .and_then(serde_json::Value::as_object);
+                let restore_tool = restore_object
+                    .and_then(|value| value.get("tool"))
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string);
+                let restore_arguments = if restore_tool.is_some() {
+                    restore_object
+                        .and_then(|value| value.get("arguments"))
+                        .and_then(serde_json::Value::as_object)
+                        .cloned()
+                } else {
+                    restore_object.cloned()
+                };
                 let restore_available = restore_arguments.is_some();
                 if let Some(restore_arguments) = restore_arguments {
                     let operation = get_operation(tasks.database(), operation_id)
@@ -183,6 +195,7 @@ impl McpRuntime {
                                 attempt_id: operation.attempt_id,
                                 server_id: ticket.server_id.clone(),
                                 tool: ticket.tool.clone(),
+                                restore_tool,
                                 restore_arguments,
                                 before: before.clone(),
                                 after: after.clone(),
@@ -247,11 +260,12 @@ impl McpRuntime {
         if task.attempt_id != state.attempt_id {
             return Err(McpError::new("RESTORE_UNAVAILABLE", "任务尝试已变化，不能恢复"));
         }
+        let restore_tool = state.restore_tool.as_deref().unwrap_or(&state.tool);
         let ticket = self
             .host
             .prepare_write(
                 &state.server_id,
-                &state.tool,
+                restore_tool,
                 state.restore_arguments.clone(),
                 now_ms(),
             )

@@ -26,6 +26,16 @@
 - **THEN** `write_scene`/`restore_scene` 标记为写
 - **AND** 不得当作只读直接执行
 
+### Requirement: 恢复可以使用独立工具
+
+写工具输出 SHALL 可以声明恢复工具与参数；应用不得默认假定恢复复用原写工具。
+
+#### Scenario: 独立恢复工具
+
+- **WHEN** 写结果包含 `restore.tool` 与 `restore.arguments`
+- **THEN** 恢复预览使用该工具
+- **AND** 确认后只调用该恢复工具
+
 ### Requirement: MCP 配置允许 BOM
 
 系统 SHALL 兼容带 UTF-8 BOM 的本地 MCP 配置，不因编辑器写入 BOM 而拒绝启动。

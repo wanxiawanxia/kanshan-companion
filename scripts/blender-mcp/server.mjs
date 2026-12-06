@@ -101,7 +101,19 @@ rl.on("line", (line) => {
         id: message.id,
         result: {
           content: [{ type: "text", text: JSON.stringify(data) }],
-          structuredContent: data,
+          structuredContent:
+            name === "write_scene" && data.restore
+              ? {
+                  ...data,
+                  restore: {
+                    tool: "restore_scene",
+                    arguments: {
+                      name: data.restore.name,
+                      location: data.restore.location
+                    }
+                  }
+                }
+              : data,
           isError: false
         }
       });
