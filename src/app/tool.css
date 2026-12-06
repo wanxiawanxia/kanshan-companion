@@ -552,6 +552,15 @@ html {
   height: 38px;
 }
 
+.practice-last {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r1);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 12px;
+}
+
 .practice-context h2,
 .return-source h2 {
   margin: 8px 0;

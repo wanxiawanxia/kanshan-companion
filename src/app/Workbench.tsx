@@ -293,6 +293,7 @@ export function Workbench() {
         <PracticePage
           item={selected}
           practiceRecords={selected ? ws.listPractice(selected.id) : []}
+          allRecords={ws.feedback.records}
           onGoExperience={() => setStage("experience")}
           onSubmitPractice={(input) => {
             if (!selected) return false;

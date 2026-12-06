@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import workingUrl from "../shell/assets/kanshan/static/working.png";
 import type { PracticeFeedback, PracticeResult } from "../experience/feedback";
@@ -20,6 +20,7 @@ const RESULT_LABELS: Record<PracticeResult, string> = {
 interface PracticePageProps {
   readonly item: ToolItem | null;
   readonly practiceRecords: readonly PracticeFeedback[];
+  readonly allRecords: readonly PracticeFeedback[];
   readonly onGoExperience: () => void;
   readonly onSubmitPractice: (input: {
     readonly result: PracticeResult;
@@ -32,6 +33,7 @@ interface PracticePageProps {
 export function PracticePage({
   item,
   practiceRecords,
+  allRecords,
   onGoExperience,
   onSubmitPractice
 }: PracticePageProps) {
@@ -40,17 +42,43 @@ export function PracticePage({
   const [cost, setCost] = useState("");
   const [attested, setAttested] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const historyRef = useRef<HTMLElement | null>(null);
 
   if (!item) {
     return (
-      <main className="stage-empty">
-        <p>先从经验页选一条经验，再记录实践。</p>
-        <button type="button" className="tool-btn primary" onClick={onGoExperience}>
-          去经验页
-        </button>
+      <main className="practice-page">
+        <section className="practice-history">
+          <div className="ask-section-head">
+            <h2>实践记录</h2>
+            <span>{allRecords.length} 条本地记录</span>
+          </div>
+          <p className="tool-note">
+            当前没有选中经验。实时圆桌重启后会消失，但已保存的实践记录仍保留在下方。
+          </p>
+          {allRecords.length === 0 ? (
+            <p className="tool-note">还没有记录。</p>
+          ) : (
+            <div className="practice-record-list">
+              {allRecords.map((record) => (
+                <div key={record.feedbackId} className="practice-record">
+                  <strong>{record.environment ?? "环境未填写"}</strong>
+                  <span>
+                    {record.cost ?? "成本未填写"} · {record.cardId} · 用户自报
+                  </span>
+                  <span className="tool-tag ok">{RESULT_LABELS[record.result]}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <button type="button" className="tool-btn primary" onClick={onGoExperience}>
+            去经验页
+          </button>
+        </section>
       </main>
     );
   }
+
+  const latest = practiceRecords[0];
 
   const submit = () => {
     if (!attested) {
@@ -64,7 +92,12 @@ export function PracticePage({
       attested: true
     });
     setNotice(ok ? "实践记录已保存" : "未通过实践校验");
-    if (ok) setAttested(false);
+    if (ok) {
+      setAttested(false);
+      window.setTimeout(() => {
+        historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 50);
+    }
   };
 
   return (
@@ -136,6 +169,12 @@ export function PracticePage({
             保存实践
           </button>
           {notice ? <p className="tool-note">{notice}</p> : null}
+          {latest ? (
+            <p className="practice-last">
+              最近记录：{latest.environment ?? "环境未填写"} ·{" "}
+              {latest.cost ?? "成本未填写"} · {RESULT_LABELS[latest.result]}
+            </p>
+          ) : null}
         </form>
 
         <aside className="practice-context">
@@ -157,7 +196,7 @@ export function PracticePage({
         </aside>
       </div>
 
-      <section className="practice-history">
+      <section className="practice-history" ref={historyRef}>
         <div className="ask-section-head">
           <h2>实践记录</h2>
           <span>{practiceRecords.length} 条本地记录</span>
