@@ -1148,6 +1148,30 @@ html {
   font-size: 11px;
 }
 
+.tool-history-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-left: auto;
+}
+
+.tool-history-tools input {
+  width: 150px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+}
+
+.tool-history-tools input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
 .tool-history-clear {
   margin-left: auto;
   font-size: 11px;
