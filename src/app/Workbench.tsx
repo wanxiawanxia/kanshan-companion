@@ -207,6 +207,8 @@ export function Workbench() {
               });
             }}
             onStartPreflight={(taskId) => void tasks.startPreflight(taskId)}
+            plan={tasks.plan}
+            onGeneratePlan={(taskId) => void tasks.generatePlan(taskId)}
             onCancel={(taskId) => void tasks.cancel(taskId)}
             onRetry={(taskId) => void tasks.retry(taskId)}
           />

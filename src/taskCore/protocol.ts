@@ -50,6 +50,56 @@ export interface TaskMutationView {
   readonly created: boolean;
 }
 
+export interface TaskPlanStep {
+  readonly stepId: string;
+  readonly title: string;
+  readonly tool: string | null;
+  readonly safety: "readOnly" | "write";
+  readonly summary: string;
+}
+
+export interface TaskPlan {
+  readonly taskId: string;
+  readonly sourceClientMessageId: string;
+  readonly steps: readonly TaskPlanStep[];
+}
+
+export function parseTaskPlan(value: unknown): TaskPlan | null {
+  if (
+    !isRecord(value) ||
+    typeof value.taskId !== "string" ||
+    typeof value.sourceClientMessageId !== "string" ||
+    !Array.isArray(value.steps)
+  ) {
+    return null;
+  }
+  const steps: TaskPlanStep[] = [];
+  for (const item of value.steps) {
+    if (
+      !isRecord(item) ||
+      typeof item.stepId !== "string" ||
+      typeof item.title !== "string" ||
+      (item.tool !== null && typeof item.tool !== "string") ||
+      (item.safety !== "readOnly" && item.safety !== "write") ||
+      typeof item.summary !== "string"
+    ) {
+      return null;
+    }
+    steps.push({
+      stepId: item.stepId,
+      title: item.title,
+      tool: item.tool as string | null,
+      safety: item.safety,
+      summary: item.summary
+    });
+  }
+  return {
+    taskId: value.taskId,
+    sourceClientMessageId: value.sourceClientMessageId,
+    steps
+  };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }

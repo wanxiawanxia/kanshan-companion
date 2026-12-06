@@ -169,6 +169,32 @@
   text-align: left;
 }
 
+.tool-task-plan {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.tool-task-plan ol {
+  display: grid;
+  gap: var(--s2);
+  margin: 0;
+  padding-left: 18px;
+}
+
+.tool-task-plan li span {
+  margin-left: var(--s2);
+  color: var(--muted);
+}
+
+.tool-task-plan li p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
 .mcp-write {
   display: grid;
   gap: var(--s2);

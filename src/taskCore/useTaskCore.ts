@@ -3,28 +3,32 @@ import { useCallback, useEffect, useState } from "react";
 import type { CreateTaskInput } from "./taskApi";
 import {
   createTaskFromMessage,
+  generateTaskPlan,
   listTasks,
   requestTaskCancel,
   retryTask,
   startTaskPreflight
 } from "./taskApi";
-import type { TaskView } from "./protocol";
+import type { TaskPlan, TaskView } from "./protocol";
 
 export interface TaskCoreView {
   readonly tasks: readonly TaskView[];
   readonly current: TaskView | null;
+  readonly plan: TaskPlan | null;
   readonly available: boolean;
   readonly busy: boolean;
   readonly error: string | null;
   readonly refresh: () => Promise<void>;
   readonly escalate: (input: CreateTaskInput) => Promise<TaskView | null>;
   readonly startPreflight: (taskId: string) => Promise<void>;
+  readonly generatePlan: (taskId: string) => Promise<void>;
   readonly cancel: (taskId: string) => Promise<void>;
   readonly retry: (taskId: string) => Promise<void>;
 }
 
 export function useTaskCore(sessionId: string): TaskCoreView {
   const [tasks, setTasks] = useState<readonly TaskView[]>([]);
+  const [plan, setPlan] = useState<TaskPlan | null>(null);
   const [available, setAvailable] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +93,21 @@ export function useTaskCore(sessionId: string): TaskCoreView {
     [refresh]
   );
 
+  const generatePlan = useCallback(
+    async (taskId: string) => {
+      setBusy(true);
+      setError(null);
+      try {
+        setPlan(await generateTaskPlan(taskId));
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "计划生成失败");
+      } finally {
+        setBusy(false);
+      }
+    },
+    []
+  );
+
   const cancel = useCallback(
     async (taskId: string) => {
       setBusy(true);
@@ -124,12 +143,14 @@ export function useTaskCore(sessionId: string): TaskCoreView {
   return {
     tasks,
     current: tasks.at(-1) ?? null,
+    plan,
     available,
     busy,
     error,
     refresh,
     escalate,
     startPreflight,
+    generatePlan,
     cancel,
     retry
   };

@@ -3,6 +3,7 @@ pub mod db;
 pub mod error;
 pub mod events;
 pub mod operations;
+pub mod planner;
 #[cfg(test)]
 mod operations_tests;
 pub mod repository;
