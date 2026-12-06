@@ -22,7 +22,16 @@ function submittedLabel(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("zh-CN");
 }
 
-function PracticeRecordCard({ record }: { readonly record: PracticeFeedback }) {
+function PracticeRecordCard({
+  record,
+  onDelete
+}: {
+  readonly record: PracticeFeedback;
+  readonly onDelete: (feedbackId: string) => boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [failed, setFailed] = useState(false);
+
   return (
     <details className="practice-record">
       <summary>
@@ -60,6 +69,41 @@ function PracticeRecordCard({ record }: { readonly record: PracticeFeedback }) {
           <b>来源：</b>
           {record.verification === "TASK_VERIFIED" ? "任务验证" : "用户自报"}
         </p>
+        <div className="practice-record-actions">
+          {confirming ? (
+            <>
+              <span>删除后无法恢复，经验与任务不受影响。</span>
+              <button
+                type="button"
+                className="tool-btn danger"
+                onClick={() => {
+                  if (!onDelete(record.feedbackId)) setFailed(true);
+                }}
+              >
+                确认删除
+              </button>
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={() => setConfirming(false)}
+              >
+                取消
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="tool-link danger"
+              onClick={() => {
+                setFailed(false);
+                setConfirming(true);
+              }}
+            >
+              删除记录
+            </button>
+          )}
+          {failed ? <span className="tool-error">删除失败，记录仍在</span> : null}
+        </div>
       </div>
     </details>
   );
@@ -69,6 +113,7 @@ interface PracticePageProps {
   readonly item: ToolItem | null;
   readonly practiceRecords: readonly PracticeFeedback[];
   readonly allRecords: readonly PracticeFeedback[];
+  readonly onDeletePractice: (feedbackId: string) => boolean;
   readonly onGoExperience: () => void;
   readonly onSubmitPractice: (input: {
     readonly result: PracticeResult;
@@ -85,6 +130,7 @@ export function PracticePage({
   item,
   practiceRecords,
   allRecords,
+  onDeletePractice,
   onGoExperience,
   onSubmitPractice
 }: PracticePageProps) {
@@ -112,7 +158,11 @@ export function PracticePage({
           ) : (
             <div className="practice-record-list">
               {allRecords.map((record) => (
-                <PracticeRecordCard key={record.feedbackId} record={record} />
+                <PracticeRecordCard
+                  key={record.feedbackId}
+                  record={record}
+                  onDelete={onDeletePractice}
+                />
               ))}
             </div>
           )}
@@ -269,7 +319,11 @@ export function PracticePage({
         ) : (
           <div className="practice-record-list">
             {practiceRecords.map((record) => (
-              <PracticeRecordCard key={record.feedbackId} record={record} />
+              <PracticeRecordCard
+                key={record.feedbackId}
+                record={record}
+                onDelete={onDeletePractice}
+              />
             ))}
           </div>
         )}

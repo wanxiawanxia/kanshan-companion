@@ -64,6 +64,17 @@ describe("T13a 实践反馈", () => {
     expect(updated.result).toBe("partial");
   });
 
+  it("按记录标识删除，不影响同卡其他记录", () => {
+    const store = createFeedbackStore();
+    const first = store.submit(submission({ environment: "第一次" }));
+    const second = store.submit(submission({ environment: "第二次" }));
+    expect(store.remove(first.feedbackId)).toBe(true);
+    const remaining = store.listByCard("card-axis");
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]?.feedbackId).toBe(second.feedbackId);
+    expect(store.remove("missing")).toBe(false);
+  });
+
   it("不同用户分别计数", () => {
     const store = createFeedbackStore();
     store.submit(submission());

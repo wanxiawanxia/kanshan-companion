@@ -84,6 +84,7 @@ export interface FeedbackStoreOptions {
 
 export interface FeedbackStore {
   submit(input: PracticeSubmission): PracticeFeedback;
+  remove(feedbackId: string): boolean;
   listByCard(cardId: string): readonly PracticeFeedback[];
   summary(cardId: string): FeedbackSummary;
   snapshot(): FeedbackSnapshot;
@@ -246,6 +247,13 @@ export function createFeedbackStore(options: FeedbackStoreOptions = {}): Feedbac
       };
       records.push(feedback);
       return structuredClone(feedback);
+    },
+
+    remove(feedbackId) {
+      const index = records.findIndex((record) => record.feedbackId === feedbackId);
+      if (index < 0) return false;
+      records.splice(index, 1);
+      return true;
     },
 
     listByCard(cardId) {

@@ -55,6 +55,7 @@ export interface WorkspaceView {
   readonly toggleAdopt: (id: string) => void;
   readonly submitPractice: (input: PracticeInput) => boolean;
   readonly listPractice: (cardId: string) => readonly PracticeFeedback[];
+  readonly deletePractice: (feedbackId: string) => boolean;
   readonly setDraft: (cardId: string, value: string) => void;
   readonly confirmTable: (tableId: string) => boolean;
   readonly toggleFavorite: (tableId: string) => boolean;
@@ -203,6 +204,18 @@ export function useWorkspaceState(): WorkspaceView {
     return storeRef.current?.listByCard(cardId) ?? [];
   }, []);
 
+  const deletePractice = useCallback(
+    (feedbackId: string): boolean => {
+      const store = storeRef.current;
+      if (!store || !store.remove(feedbackId)) return false;
+      const snapshot = store.snapshot();
+      setFeedback(snapshot);
+      persist({ feedback: snapshot });
+      return true;
+    },
+    [persist]
+  );
+
   const setDraft = useCallback(
     (cardId: string, value: string) => {
       setDrafts((current) => {
@@ -327,6 +340,7 @@ export function useWorkspaceState(): WorkspaceView {
     toggleAdopt,
     submitPractice,
     listPractice,
+    deletePractice,
     setDraft,
     confirmTable,
     toggleFavorite,

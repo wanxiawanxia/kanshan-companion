@@ -294,6 +294,7 @@ export function Workbench() {
           item={selected}
           practiceRecords={selected ? ws.listPractice(selected.id) : []}
           allRecords={ws.feedback.records}
+          onDeletePractice={ws.deletePractice}
           onGoExperience={() => setStage("experience")}
           onSubmitPractice={(input) => {
             if (!selected) return false;
