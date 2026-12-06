@@ -1065,9 +1065,67 @@ html {
   flex: 0 0 auto;
 }
 
+.tool-history {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface);
+}
+
+.tool-history-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.tool-history-head strong {
+  font-size: 13px;
+}
+
+.tool-history-head > span {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.tool-history-clear {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.tool-history-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--err-soft);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tool-history-confirm > span {
+  flex: 1 1 100%;
+}
+
+.tool-history-confirm .tool-btn {
+  height: 28px;
+  font-size: 12px;
+}
+
+.tool-history > .tool-note {
+  padding: 8px 12px 0;
+}
+
 .tool-thread {
   display: grid;
   gap: var(--s2);
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 12px;
 }
 
 .tool-thread-meta {

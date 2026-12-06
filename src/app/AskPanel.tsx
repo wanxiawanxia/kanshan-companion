@@ -1,6 +1,7 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
 import { errorText } from "../chat/errors";
+import { clearChatHistory } from "../chat/modelApi";
 import type { LiveChatView } from "../chat/useLiveChat";
 import type { MemoryRecallHit } from "../memory";
 import { scopeLabel } from "./memoryRecall";
@@ -34,6 +35,24 @@ export function AskPanel({
 }: AskPanelProps) {
   const composing = useRef(false);
   const configured = chat.model?.configured === true;
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [historyNotice, setHistoryNotice] = useState<string | null>(null);
+
+  const clearHistory = async () => {
+    setClearing(true);
+    setHistoryNotice(null);
+    try {
+      await clearChatHistory("main");
+      await chat.refresh();
+      setConfirmClear(false);
+      setHistoryNotice("聊天历史已清空，任务记录不受影响");
+    } catch (caught) {
+      setHistoryNotice(caught instanceof Error ? caught.message : "清空聊天历史失败");
+    } finally {
+      setClearing(false);
+    }
+  };
 
   const submit = () => {
     if (composing.current) return;
@@ -137,24 +156,63 @@ export function AskPanel({
         </div>
       ) : null}
       {chat.messages.length > 0 ? (
-        <div className="tool-thread" aria-live="polite">
-          <p className="tool-thread-meta">共 {chat.messages.length} 条对话</p>
-          {chat.messages.map((message) => (
-            <article key={message.messageId} className={`tool-msg ${message.role}`}>
-              <span className="tool-msg-role">
-                {message.role === "user" ? "你" : "看山 · 模型处理"}
-              </span>
-              <p>
-                {message.text || (message.status === "streaming" ? "…" : "")}
-              </p>
-              {message.status === "error" ? (
-                <span className="tool-msg-error">
-                  {errorText(message.errorCode)}
+        <section className="tool-history" aria-label="聊天历史">
+          <div className="tool-history-head">
+            <strong>历史记录</strong>
+            <span>{chat.messages.length} 条</span>
+            {confirmClear ? null : (
+              <button
+                type="button"
+                className="tool-link tool-history-clear"
+                onClick={() => setConfirmClear(true)}
+              >
+                清空历史
+              </button>
+            )}
+          </div>
+          {confirmClear ? (
+            <div className="tool-history-confirm" role="alertdialog" aria-label="确认清空聊天历史">
+              <span>清空后无法恢复，任务记录不会删除。</span>
+              <button
+                type="button"
+                className="tool-btn danger"
+                disabled={clearing}
+                onClick={() => void clearHistory()}
+              >
+                确认清空
+              </button>
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={() => setConfirmClear(false)}
+              >
+                取消
+              </button>
+            </div>
+          ) : null}
+          {historyNotice ? (
+            <p className="tool-note" role="status">
+              {historyNotice}
+            </p>
+          ) : null}
+          <div className="tool-thread" aria-live="polite">
+            {chat.messages.map((message) => (
+              <article key={message.messageId} className={`tool-msg ${message.role}`}>
+                <span className="tool-msg-role">
+                  {message.role === "user" ? "你" : "看山 · 模型处理"}
                 </span>
-              ) : null}
-            </article>
-          ))}
-        </div>
+                <p>
+                  {message.text || (message.status === "streaming" ? "…" : "")}
+                </p>
+                {message.status === "error" ? (
+                  <span className="tool-msg-error">
+                    {errorText(message.errorCode)}
+                  </span>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </section>
       ) : null}
       {liveError ? (
         <p className="tool-error" role="alert">
