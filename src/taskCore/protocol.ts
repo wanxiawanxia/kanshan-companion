@@ -53,9 +53,11 @@ export interface TaskMutationView {
 export interface TaskPlanStep {
   readonly stepId: string;
   readonly title: string;
+  readonly serverId: string | null;
   readonly tool: string | null;
   readonly safety: "readOnly" | "write";
   readonly summary: string;
+  readonly arguments: unknown;
 }
 
 export interface TaskPlan {
@@ -88,9 +90,11 @@ export function parseTaskPlan(value: unknown): TaskPlan | null {
     steps.push({
       stepId: item.stepId,
       title: item.title,
+      serverId: typeof item.serverId === "string" ? item.serverId : null,
       tool: item.tool as string | null,
       safety: item.safety,
-      summary: item.summary
+      summary: item.summary,
+      arguments: item.arguments ?? null
     });
   }
   return {
