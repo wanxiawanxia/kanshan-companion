@@ -13,6 +13,9 @@ export interface PracticeSubmission {
   readonly result: PracticeResult;
   readonly environment: string | null;
   readonly cost: string | null;
+  readonly note?: string | null;
+  readonly cardTitle?: string | null;
+  readonly conditions?: readonly string[];
 }
 
 export interface PracticeFeedback {
@@ -22,6 +25,9 @@ export interface PracticeFeedback {
   readonly result: PracticeResult;
   readonly environment: string | null;
   readonly cost: string | null;
+  readonly note: string | null;
+  readonly cardTitle: string | null;
+  readonly conditions: readonly string[];
   readonly submittedAt: string;
   readonly verification: PracticeVerification;
 }
@@ -137,6 +143,11 @@ function isFeedbackRecord(value: unknown): value is Record<string, unknown> {
     RESULTS.includes(value.result as PracticeResult) &&
     (value.environment === null || typeof value.environment === "string") &&
     (value.cost === null || typeof value.cost === "string") &&
+    (value.note === undefined || value.note === null || typeof value.note === "string") &&
+    (value.cardTitle === undefined || value.cardTitle === null || typeof value.cardTitle === "string") &&
+    (value.conditions === undefined ||
+      (Array.isArray(value.conditions) &&
+        value.conditions.every((item) => typeof item === "string"))) &&
     typeof value.submittedAt === "string"
   );
 }
@@ -169,6 +180,11 @@ export function parseFeedbackSnapshot(input: unknown): FeedbackSnapshot | null {
     result: record.result as PracticeResult,
     environment: record.environment as string | null,
     cost: record.cost as string | null,
+    note: typeof record.note === "string" ? record.note : null,
+    cardTitle: typeof record.cardTitle === "string" ? record.cardTitle : null,
+    conditions: Array.isArray(record.conditions)
+      ? (record.conditions as string[])
+      : [],
     submittedAt: record.submittedAt as string,
     verification:
       record.verification === "TASK_VERIFIED" ? "TASK_VERIFIED" : "USER_ATTESTED"
@@ -208,6 +224,9 @@ export function createFeedbackStore(options: FeedbackStoreOptions = {}): Feedbac
         result: input.result,
         environment: input.environment?.trim() || null,
         cost: input.cost?.trim() || null,
+        note: input.note?.trim() || null,
+        cardTitle: input.cardTitle?.trim() || null,
+        conditions: [...(input.conditions ?? [])],
         submittedAt: clock.now(),
         verification: input.verification
       };
@@ -264,6 +283,7 @@ export function renderFeedbackText(
     `条件：${conditions}`,
     `环境：${feedback.environment ?? "未注明版本"}`,
     `成本：${feedback.cost ?? "未注明"}`,
+    ...(feedback.note ? [`具体记录：${feedback.note}`] : []),
     `作者：${card.authorDisplay}`,
     `原文：${card.sourceUrl}`,
     "",

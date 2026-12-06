@@ -17,6 +17,54 @@ const RESULT_LABELS: Record<PracticeResult, string> = {
   not_useful: "没解决"
 };
 
+function submittedLabel(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString("zh-CN");
+}
+
+function PracticeRecordCard({ record }: { readonly record: PracticeFeedback }) {
+  return (
+    <details className="practice-record">
+      <summary>
+        <strong>{record.cardTitle ?? record.cardId}</strong>
+        <span className="tool-tag ok">{RESULT_LABELS[record.result]}</span>
+        <span>{submittedLabel(record.submittedAt)}</span>
+        <span>用户自报</span>
+      </summary>
+      <div className="practice-record-body">
+        <p>
+          <b>结果：</b>
+          {RESULT_LABELS[record.result]}
+        </p>
+        <p>
+          <b>环境：</b>
+          {record.environment ?? "未填写"}
+        </p>
+        <p>
+          <b>成本：</b>
+          {record.cost ?? "未填写"}
+        </p>
+        <p>
+          <b>具体记录：</b>
+          {record.note ?? "未填写"}
+        </p>
+        <p>
+          <b>条件：</b>
+          {record.conditions.length > 0 ? record.conditions.join("；") : "条件未说明"}
+        </p>
+        <p>
+          <b>经验 ID：</b>
+          {record.cardId}
+        </p>
+        <p>
+          <b>来源：</b>
+          {record.verification === "TASK_VERIFIED" ? "任务验证" : "用户自报"}
+        </p>
+      </div>
+    </details>
+  );
+}
+
 interface PracticePageProps {
   readonly item: ToolItem | null;
   readonly practiceRecords: readonly PracticeFeedback[];
@@ -26,6 +74,9 @@ interface PracticePageProps {
     readonly result: PracticeResult;
     readonly environment: string | null;
     readonly cost: string | null;
+    readonly note: string | null;
+    readonly cardTitle: string;
+    readonly conditions: readonly string[];
     readonly attested: boolean;
   }) => boolean;
 }
@@ -40,6 +91,7 @@ export function PracticePage({
   const [result, setResult] = useState<PracticeResult>("useful");
   const [environment, setEnvironment] = useState("");
   const [cost, setCost] = useState("");
+  const [note, setNote] = useState("");
   const [attested, setAttested] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const historyRef = useRef<HTMLElement | null>(null);
@@ -60,13 +112,7 @@ export function PracticePage({
           ) : (
             <div className="practice-record-list">
               {allRecords.map((record) => (
-                <div key={record.feedbackId} className="practice-record">
-                  <strong>{record.environment ?? "环境未填写"}</strong>
-                  <span>
-                    {record.cost ?? "成本未填写"} · {record.cardId} · 用户自报
-                  </span>
-                  <span className="tool-tag ok">{RESULT_LABELS[record.result]}</span>
-                </div>
+                <PracticeRecordCard key={record.feedbackId} record={record} />
               ))}
             </div>
           )}
@@ -89,11 +135,18 @@ export function PracticePage({
       result,
       environment: environment.trim() || null,
       cost: cost.trim() || null,
+      note: note.trim() || null,
+      cardTitle: itemTitle(item),
+      conditions:
+        item.view.conditions.kind === "stated"
+          ? [...item.view.conditions.items]
+          : [],
       attested: true
     });
     setNotice(ok ? "实践记录已保存" : "未通过实践校验");
     if (ok) {
       setAttested(false);
+      setNote("");
       window.setTimeout(() => {
         historyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 50);
@@ -157,6 +210,15 @@ export function PracticePage({
               />
             </label>
           </div>
+          <label className="practice-field">
+            <span>具体记录</span>
+            <textarea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="你具体做了什么、卡在哪、结果如何，可留空"
+              rows={3}
+            />
+          </label>
           <label className="tool-check">
             <input
               type="checkbox"
@@ -173,6 +235,7 @@ export function PracticePage({
             <p className="practice-last">
               最近记录：{latest.environment ?? "环境未填写"} ·{" "}
               {latest.cost ?? "成本未填写"} · {RESULT_LABELS[latest.result]}
+              {latest.note ? ` · ${latest.note}` : ""}
             </p>
           ) : null}
         </form>
@@ -206,11 +269,7 @@ export function PracticePage({
         ) : (
           <div className="practice-record-list">
             {practiceRecords.map((record) => (
-              <div key={record.feedbackId} className="practice-record">
-                <strong>{record.environment ?? "环境未填写"}</strong>
-                <span>{record.cost ?? "成本未填写"} · 用户自报</span>
-                <span className="tool-tag ok">{RESULT_LABELS[record.result]}</span>
-              </div>
+              <PracticeRecordCard key={record.feedbackId} record={record} />
             ))}
           </div>
         )}

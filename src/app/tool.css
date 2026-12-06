@@ -608,13 +608,30 @@ html {
 }
 
 .practice-record {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--r1);
   background: var(--surface);
+}
+
+.practice-record summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.practice-record summary::-webkit-details-marker {
+  display: none;
+}
+
+.practice-record summary strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .practice-record span {
@@ -624,6 +641,35 @@ html {
 
 .practice-record .tool-tag {
   margin-left: auto;
+}
+
+.practice-record-body {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.practice-record-body p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.practice-field textarea {
+  min-height: 72px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
 }
 
 .return-card {

@@ -31,6 +31,9 @@ export interface PracticeInput {
   readonly result: PracticeResult;
   readonly environment: string | null;
   readonly cost: string | null;
+  readonly note?: string | null;
+  readonly cardTitle?: string | null;
+  readonly conditions?: readonly string[];
   readonly attested: boolean;
 }
 
@@ -180,7 +183,10 @@ export function useWorkspaceState(): WorkspaceView {
           attested: input.attested,
           result: input.result,
           environment: input.environment,
-          cost: input.cost
+          cost: input.cost,
+          note: input.note ?? null,
+          cardTitle: input.cardTitle ?? null,
+          conditions: input.conditions ?? []
         });
       } catch {
         return false;
