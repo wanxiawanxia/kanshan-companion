@@ -110,6 +110,57 @@ pub fn mcp_list_servers(
     Ok(runtime(&state)?.list_servers())
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerConfigView {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub allowed_tools: Vec<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpConfigInfoView {
+    pub path: Option<String>,
+    pub servers: Vec<McpServerConfigView>,
+}
+
+#[tauri::command]
+pub fn mcp_config_info(
+    window: WebviewWindow,
+    state: State<'_, Option<Arc<McpRuntime>>>,
+) -> AppResult<McpConfigInfoView> {
+    ensure_workbench(&window)?;
+    let runtime = runtime(&state)?;
+    Ok(McpConfigInfoView {
+        path: runtime
+            .config_path()
+            .map(|path| path.to_string_lossy().to_string()),
+        servers: runtime
+            .server_configs()
+            .into_iter()
+            .map(|server| McpServerConfigView {
+                id: server.id,
+                name: server.name,
+                enabled: server.enabled,
+                allowed_tools: server.allowed_tools,
+            })
+            .collect(),
+    })
+}
+
+#[tauri::command]
+pub async fn mcp_set_allowed_tools(
+    window: WebviewWindow,
+    state: State<'_, Option<Arc<McpRuntime>>>,
+    server_id: String,
+    tools: Vec<String>,
+) -> AppResult<()> {
+    ensure_workbench(&window)?;
+    mcp_result(runtime(&state)?.set_allowed_tools(&server_id, tools).await)
+}
+
 #[tauri::command]
 pub async fn mcp_enable(
     window: WebviewWindow,

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { parseZhihuConfig, parseZhihuItems } from "../src/zhihu/api";
+import {
+  parseZhihuConfig,
+  parseZhihuItems,
+  parseZhihuQuota
+} from "../src/zhihu/api";
 
 describe("知乎实时接口解析", () => {
   it("parses config flags", () => {
@@ -33,5 +37,18 @@ describe("知乎实时接口解析", () => {
 
   it("rejects non-array payload", () => {
     expect(() => parseZhihuItems({ Items: [] })).toThrow("知乎返回格式无效");
+  });
+
+  it("parses quota view", () => {
+    expect(
+      parseZhihuQuota({ apiId: "zhihu_search", name: "搜索", total: 10, used: 7, remaining: 3 })
+    ).toEqual({
+      apiId: "zhihu_search",
+      name: "搜索",
+      total: 10,
+      used: 7,
+      remaining: 3
+    });
+    expect(parseZhihuQuota(null)).toBeNull();
   });
 });

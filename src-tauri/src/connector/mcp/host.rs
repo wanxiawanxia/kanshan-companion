@@ -515,6 +515,17 @@ impl McpHost {
             .unwrap_or_default()
     }
 
+    pub fn config_path(&self) -> Option<PathBuf> {
+        self.config_path.clone()
+    }
+
+    pub fn server_configs(&self) -> Vec<McpServerConfig> {
+        self.config
+            .lock()
+            .map(|servers| servers.clone())
+            .unwrap_or_default()
+    }
+
     pub async fn list_tools(&self, server_id: &str) -> Result<Vec<ToolView>, McpError> {
         self.require_enabled(server_id)?;
         let running = self.running.lock().await;

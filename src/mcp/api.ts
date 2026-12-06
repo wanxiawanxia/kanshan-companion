@@ -21,6 +21,62 @@ export class McpApiError extends Error {
   }
 }
 
+export interface McpServerConfigInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly allowedTools: readonly string[];
+}
+
+export interface McpConfigInfo {
+  readonly path: string | null;
+  readonly servers: readonly McpServerConfigInfo[];
+}
+
+function parseMcpConfigInfo(value: unknown): McpConfigInfo | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.servers)) return null;
+  const servers: McpServerConfigInfo[] = [];
+  for (const item of record.servers) {
+    if (typeof item !== "object" || item === null) return null;
+    const server = item as Record<string, unknown>;
+    if (
+      typeof server.id !== "string" ||
+      typeof server.name !== "string" ||
+      typeof server.enabled !== "boolean" ||
+      !Array.isArray(server.allowedTools) ||
+      server.allowedTools.some((tool) => typeof tool !== "string")
+    ) {
+      return null;
+    }
+    servers.push({
+      id: server.id,
+      name: server.name,
+      enabled: server.enabled,
+      allowedTools: server.allowedTools as string[]
+    });
+  }
+  return {
+    path: typeof record.path === "string" ? record.path : null,
+    servers
+  };
+}
+
+export async function getMcpConfigInfo(): Promise<McpConfigInfo> {
+  const value = await invoke<unknown>("mcp_config_info");
+  const parsed = parseMcpConfigInfo(value);
+  if (!parsed) throw new McpApiError("INVALID_CONFIG", "MCP 配置格式无效");
+  return parsed;
+}
+
+export async function setMcpAllowedTools(
+  serverId: string,
+  tools: readonly string[]
+): Promise<void> {
+  await invoke("mcp_set_allowed_tools", { serverId, tools });
+}
+
 export async function listMcpServers(): Promise<readonly McpServerStatus[]> {
   try {
     const value = await invoke<unknown>("mcp_list_servers");

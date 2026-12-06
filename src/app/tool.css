@@ -266,6 +266,16 @@
   margin: 0;
 }
 
+.mcp-config-path {
+  word-break: break-all;
+}
+
+.mcp-tool-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
 .mcp-list,
 .mcp-tools {
   display: grid;

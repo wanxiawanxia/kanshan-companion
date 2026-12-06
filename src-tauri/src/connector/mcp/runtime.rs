@@ -465,6 +465,28 @@ impl McpRuntime {
         self.host.list_servers()
     }
 
+    pub fn config_path(&self) -> Option<std::path::PathBuf> {
+        self.host.config_path()
+    }
+
+    pub fn server_configs(&self) -> Vec<crate::connector::mcp::McpServerConfig> {
+        self.host.server_configs()
+    }
+
+    pub async fn set_allowed_tools(
+        &self,
+        server_id: &str,
+        tools: Vec<String>,
+    ) -> Result<(), McpError> {
+        let available = self.host.list_tools(server_id).await?;
+        for tool in &tools {
+            if !available.iter().any(|item| &item.name == tool) {
+                return Err(McpError::new("UNKNOWN_TOOL", "工具不在当前服务清单中"));
+            }
+        }
+        self.host.set_allowed_tools(server_id, tools).await
+    }
+
     pub async fn enable(&self, server_id: &str) -> Result<(), McpError> {
         self.host.enable(server_id).await
     }

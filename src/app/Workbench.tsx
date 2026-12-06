@@ -30,7 +30,7 @@ import { useWorkspaceState } from "./useWorkspaceState";
 import { sampleQuestion } from "./workspace";
 import "./tool.css";
 
-const VERSION = "v0.1.7 · 快照 + 轻聊 + 记忆与首启 + 反馈文本";
+const VERSION = "v0.3.2 · 真实知乎 + Blender MCP + 经验圆桌";
 
 function buildContext(item: ToolItem): string {
   const { view, seat, card } = item;

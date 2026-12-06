@@ -4,14 +4,17 @@ import { openExternal } from "../shell/shellApi";
 import {
   clearZhihuSecret,
   getZhihuConfig,
+  getZhihuQuota,
   saveZhihuSecret,
   searchZhihu,
   type ZhihuConfigView,
-  type ZhihuItem
+  type ZhihuItem,
+  type ZhihuQuotaView
 } from "../zhihu/api";
 
 export function ZhihuSection() {
   const [config, setConfig] = useState<ZhihuConfigView | null>(null);
+  const [quota, setQuota] = useState<ZhihuQuotaView | null>(null);
   const [secret, setSecret] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<readonly ZhihuItem[]>([]);
@@ -22,7 +25,17 @@ export function ZhihuSection() {
     let active = true;
     getZhihuConfig()
       .then((value) => {
-        if (active) setConfig(value);
+        if (!active) return;
+        setConfig(value);
+        if (value.configured) {
+          getZhihuQuota()
+            .then((next) => {
+              if (active) setQuota(next);
+            })
+            .catch(() => {
+              if (active) setQuota(null);
+            });
+        }
       })
       .catch(() => {
         if (active) setNotice("知乎配置不可用");
@@ -31,6 +44,14 @@ export function ZhihuSection() {
       active = false;
     };
   }, []);
+
+  const refreshQuota = async () => {
+    try {
+      setQuota(await getZhihuQuota());
+    } catch {
+      setQuota(null);
+    }
+  };
 
   const save = async () => {
     if (!secret.trim()) {
@@ -43,6 +64,7 @@ export function ZhihuSection() {
       setConfig(await saveZhihuSecret(secret));
       setSecret("");
       setNotice("知乎 Access Secret 已保存到系统凭据管理器");
+      await refreshQuota();
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "保存失败");
     } finally {
@@ -55,6 +77,7 @@ export function ZhihuSection() {
     setNotice(null);
     try {
       setConfig(await clearZhihuSecret());
+      setQuota(null);
       setItems([]);
       setNotice("知乎 Access Secret 已清除");
     } catch (caught) {
@@ -78,6 +101,7 @@ export function ZhihuSection() {
       setNotice(next.length === 0 ? "没有检索到结果" : `检索到 ${next.length} 条结果`);
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : "知乎检索失败");
+      await refreshQuota();
     } finally {
       setBusy(false);
     }
@@ -107,6 +131,11 @@ export function ZhihuSection() {
           清除知乎密钥
         </button>
         <span className="tool-chip">{config?.configured ? "已配置" : "未配置"}</span>
+        {quota ? (
+          <span className="tool-chip">
+            今日剩余 {quota.remaining} / {quota.total} 次
+          </span>
+        ) : null}
       </div>
       <div className="tool-field">
         <span>实时检索测试</span>
@@ -120,11 +149,14 @@ export function ZhihuSection() {
       <button
         type="button"
         className="tool-btn"
-        disabled={busy || !config?.configured}
+        disabled={busy || !config?.configured || quota?.remaining === 0}
         onClick={() => void search()}
       >
         检索知乎
       </button>
+      {quota?.remaining === 0 ? (
+        <p className="tool-note warn">知乎今日检索额度已用完，明天再试或更换 Access Secret。</p>
+      ) : null}
       {notice ? <p className="tool-note">{notice}</p> : null}
       {items.length > 0 ? (
         <ul className="zhihu-results">

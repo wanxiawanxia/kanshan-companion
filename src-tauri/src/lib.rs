@@ -96,6 +96,8 @@ pub fn run() {
             task_core::commands::task_request_cancel,
             task_core::commands::task_retry,
             connector::mcp::commands::mcp_list_servers,
+            connector::mcp::commands::mcp_config_info,
+            connector::mcp::commands::mcp_set_allowed_tools,
             connector::mcp::commands::mcp_enable,
             connector::mcp::commands::mcp_disable,
             connector::mcp::commands::mcp_list_tools,
@@ -109,7 +111,8 @@ pub fn run() {
             zhihu::get_zhihu_config,
             zhihu::save_zhihu_access_secret,
             zhihu::clear_zhihu_access_secret,
-            zhihu::zhihu_search
+            zhihu::zhihu_search,
+            zhihu::zhihu_quota
         ])
         .setup(|app| {
             if let Some(companion) = app.get_webview_window(window::WINDOW_LABEL) {
