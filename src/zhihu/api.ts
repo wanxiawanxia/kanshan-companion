@@ -23,6 +23,23 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function isZhihuUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return (
+      url.protocol === "https:" &&
+      (url.hostname === "zhihu.com" || url.hostname.endsWith(".zhihu.com")) &&
+      !url.pathname.startsWith("//")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function plainExcerpt(raw: string): string {
+  return raw.replace(/<em(?:\s[^>]*)?\/?>|<\/em\s*>/gi, "").trim();
+}
+
 export function parseZhihuConfig(value: unknown): ZhihuConfigView | null {
   if (
     !isRecord(value) ||
@@ -43,13 +60,13 @@ export function parseZhihuItems(value: unknown): readonly ZhihuItem[] {
   for (const item of value) {
     if (!isRecord(item)) continue;
     const url = text(item.Url);
-    if (!url.startsWith("https://")) continue;
+    if (!isZhihuUrl(url)) continue;
     items.push({
       title: text(item.Title),
       contentType: text(item.ContentType),
       contentId: text(item.ContentID),
       url,
-      excerpt: text(item.ContentText),
+      excerpt: plainExcerpt(text(item.ContentText)),
       authorName: text(item.AuthorName),
       authorBadge: text(item.AuthorBadgeText)
     });

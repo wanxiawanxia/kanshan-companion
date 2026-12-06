@@ -22,7 +22,9 @@ describe("知乎实时接口解析", () => {
         AuthorName: "作者",
         AuthorBadgeText: "认证"
       },
-      { Title: "bad", Url: "javascript:alert(1)" }
+      { Title: "bad", Url: "javascript:alert(1)" },
+      { Title: "nested", Url: "https://www.http://bilibili.com/video/1" },
+      { Title: "external", Url: "https://example.com/post" }
     ]);
     expect(items).toHaveLength(1);
     expect(items[0]?.title).toBe("问题");
