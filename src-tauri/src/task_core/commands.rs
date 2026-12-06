@@ -15,6 +15,7 @@ use super::planner::{
     parse_model_plan, ExecutionPlan, ToolBinding, PLAN_SYSTEM_PROMPT,
 };
 use super::repository::TaskRecord;
+use super::status::TaskStatus;
 use super::{EscalationInput, TaskService};
 
 const MAIN_SESSION: &str = "main";
@@ -111,6 +112,25 @@ impl From<TaskEventRecord> for TaskEventView {
 pub struct TaskMutationView {
     pub task: TaskView,
     pub created: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadOnlyStepResult {
+    pub step_id: String,
+    pub server_id: String,
+    pub tool: String,
+    pub is_error: bool,
+    pub content_preview: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadOnlyExecutionView {
+    pub task: TaskView,
+    pub plan: ExecutionPlan,
+    pub results: Vec<ReadOnlyStepResult>,
+    pub waiting_approval: bool,
 }
 
 fn ensure_workbench(window: &WebviewWindow) -> AppResult<()> {
@@ -310,6 +330,130 @@ pub async fn task_generate_plan(
         .map_err(AppError::from)?;
     emit_new_events(&app, &service, &task_id, previous_count)?;
     Ok(plan)
+}
+
+fn content_preview(text: &str) -> String {
+    text.chars().take(2000).collect()
+}
+
+#[tauri::command]
+pub async fn task_execute_readonly(
+    window: WebviewWindow,
+    app: AppHandle,
+    state: State<'_, Option<Arc<TaskService>>>,
+    mcp: State<'_, Option<Arc<McpRuntime>>>,
+    task_id: String,
+) -> AppResult<ReadOnlyExecutionView> {
+    ensure_workbench(&window)?;
+    let service = service(&state)?;
+    let task = service.get(&task_id).map_err(AppError::from)?;
+    ensure_main_task(&task)?;
+    if task.status.as_str() != "QUEUED" {
+        return Err(AppError::new(
+            "TASK_INVALID_TRANSITION",
+            "只有已排队任务可以执行只读步骤",
+        ));
+    }
+    let plan = service
+        .latest_plan(&task_id)
+        .map_err(AppError::from)?
+        .ok_or_else(|| AppError::new("TASK_PLAN_MISSING", "任务还没有执行计划"))?;
+    let runtime = mcp.as_ref().ok_or_else(|| {
+        AppError::new("MCP_UNAVAILABLE", "MCP 运行时不可用")
+    })?;
+    let previous_count = service.events(&task_id).map_err(AppError::from)?.len();
+    service
+        .transition(&task_id, TaskStatus::Running, None)
+        .map_err(AppError::from)?;
+
+    let mut results = Vec::new();
+    let mut has_write = false;
+    for step in &plan.steps {
+        if step.safety != "readOnly" {
+            has_write = true;
+            break;
+        }
+        let server_id = step.server_id.clone().ok_or_else(|| {
+            AppError::new("PLAN_INVALID", "计划步骤缺少服务绑定")
+        })?;
+        let tool = step.tool.clone().ok_or_else(|| {
+            AppError::new("PLAN_INVALID", "计划步骤缺少工具")
+        })?;
+        let arguments = step
+            .arguments
+            .as_ref()
+            .and_then(serde_json::Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        service
+            .append_execution_event(
+                &task_id,
+                "TOOL_CALLED",
+                serde_json::json!({
+                    "stepId": step.step_id,
+                    "serverId": server_id,
+                    "tool": tool,
+                }),
+            )
+            .map_err(AppError::from)?;
+        match runtime.call_read_only(&server_id, &tool, arguments).await {
+            Ok(output) => {
+                service
+                    .append_execution_event(
+                        &task_id,
+                        "TOOL_RESULT",
+                        serde_json::json!({
+                            "stepId": step.step_id,
+                            "serverId": server_id,
+                            "tool": tool,
+                            "isError": output.is_error,
+                            "contentChars": output.content_text.chars().count(),
+                        }),
+                    )
+                    .map_err(AppError::from)?;
+                service
+                    .append_execution_event(
+                        &task_id,
+                        "PROGRESS",
+                        serde_json::json!({
+                            "stepId": step.step_id,
+                            "completed": results.len() + 1,
+                            "total": plan.steps.len(),
+                        }),
+                    )
+                    .map_err(AppError::from)?;
+                results.push(ReadOnlyStepResult {
+                    step_id: step.step_id.clone(),
+                    server_id,
+                    tool,
+                    is_error: output.is_error,
+                    content_preview: content_preview(&output.content_text),
+                });
+            }
+            Err(error) => {
+                let _ = service.transition(&task_id, TaskStatus::Failed, None);
+                let _ = emit_new_events(&app, &service, &task_id, previous_count);
+                return Err(AppError::new(error.code, error.message));
+            }
+        }
+    }
+
+    let final_task = if has_write {
+        service
+            .transition(&task_id, TaskStatus::WaitingApproval, None)
+            .map_err(AppError::from)?
+    } else {
+        service
+            .transition(&task_id, TaskStatus::Succeeded, None)
+            .map_err(AppError::from)?
+    };
+    emit_new_events(&app, &service, &task_id, previous_count)?;
+    Ok(ReadOnlyExecutionView {
+        task: final_task.into(),
+        plan,
+        results,
+        waiting_approval: has_write,
+    })
 }
 
 #[tauri::command]

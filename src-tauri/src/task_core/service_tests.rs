@@ -83,6 +83,10 @@ fn plan_is_recorded_only_for_queued_tasks() {
 
     service.start_preflight(&task.task_id).unwrap();
     service.record_plan(&task.task_id, &plan).unwrap();
+    assert_eq!(
+        service.latest_plan(&task.task_id).unwrap().unwrap().steps.len(),
+        2
+    );
     let events = service.events(&task.task_id).unwrap();
     assert_eq!(events.last().unwrap().kind, "PLAN_READY");
     assert_eq!(

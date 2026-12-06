@@ -66,6 +66,50 @@ export interface TaskPlan {
   readonly steps: readonly TaskPlanStep[];
 }
 
+export interface ReadOnlyStepResult {
+  readonly stepId: string;
+  readonly serverId: string;
+  readonly tool: string;
+  readonly isError: boolean;
+  readonly contentPreview: string;
+}
+
+export interface ReadOnlyExecutionView {
+  readonly task: TaskView;
+  readonly plan: TaskPlan;
+  readonly results: readonly ReadOnlyStepResult[];
+  readonly waitingApproval: boolean;
+}
+
+export function parseReadOnlyExecution(value: unknown): ReadOnlyExecutionView | null {
+  if (!isRecord(value)) return null;
+  const task = parseTaskView(value.task);
+  const plan = parseTaskPlan(value.plan);
+  if (!task || !plan || !Array.isArray(value.results)) return null;
+  const results: ReadOnlyStepResult[] = [];
+  for (const item of value.results) {
+    if (
+      !isRecord(item) ||
+      typeof item.stepId !== "string" ||
+      typeof item.serverId !== "string" ||
+      typeof item.tool !== "string" ||
+      typeof item.isError !== "boolean" ||
+      typeof item.contentPreview !== "string"
+    ) {
+      return null;
+    }
+    results.push({
+      stepId: item.stepId,
+      serverId: item.serverId,
+      tool: item.tool,
+      isError: item.isError,
+      contentPreview: item.contentPreview
+    });
+  }
+  if (typeof value.waitingApproval !== "boolean") return null;
+  return { task, plan, results, waitingApproval: value.waitingApproval };
+}
+
 export function parseTaskPlan(value: unknown): TaskPlan | null {
   if (
     !isRecord(value) ||

@@ -6,6 +6,7 @@ use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde_json::json;
 
 use super::events::{append_event_tx, list_events, AppendEvent, TaskEventRecord};
+use super::planner::ExecutionPlan;
 use super::repository::{
     create_task_idempotent, get_task, list_all_tasks, list_tasks_by_session, NewTask, TaskRecord,
 };
@@ -122,6 +123,43 @@ impl TaskService {
         transaction.commit().map_err(TaskError::from)?;
         drop(conn);
         self.get(task_id)
+    }
+
+    pub fn latest_plan(&self, task_id: &str) -> TaskResult<Option<ExecutionPlan>> {
+        let events = list_events(&self.db, task_id)?;
+        for event in events.into_iter().rev() {
+            if event.kind == "PLAN_READY" {
+                return serde_json::from_value(event.payload)
+                    .map(Some)
+                    .map_err(|_| TaskError::invalid_input());
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn append_execution_event(
+        &self,
+        task_id: &str,
+        kind: &str,
+        payload: serde_json::Value,
+    ) -> TaskResult<()> {
+        let mut conn = self.db.lock()?;
+        let transaction = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(TaskError::from)?;
+        append_event_tx(
+            &transaction,
+            task_id,
+            AppendEvent {
+                event_id: new_id("event"),
+                kind: kind.into(),
+                payload,
+                sequence: None,
+                occurred_at: now_timestamp(),
+            },
+        )?;
+        transaction.commit().map_err(TaskError::from)?;
+        Ok(())
     }
 
     pub fn record_plan(

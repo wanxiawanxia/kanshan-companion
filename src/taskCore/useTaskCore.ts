@@ -3,18 +3,20 @@ import { useCallback, useEffect, useState } from "react";
 import type { CreateTaskInput } from "./taskApi";
 import {
   createTaskFromMessage,
+  executeReadOnlyPlan,
   generateTaskPlan,
   listTasks,
   requestTaskCancel,
   retryTask,
   startTaskPreflight
 } from "./taskApi";
-import type { TaskPlan, TaskView } from "./protocol";
+import type { ReadOnlyExecutionView, TaskPlan, TaskView } from "./protocol";
 
 export interface TaskCoreView {
   readonly tasks: readonly TaskView[];
   readonly current: TaskView | null;
   readonly plan: TaskPlan | null;
+  readonly execution: ReadOnlyExecutionView | null;
   readonly available: boolean;
   readonly busy: boolean;
   readonly error: string | null;
@@ -22,6 +24,7 @@ export interface TaskCoreView {
   readonly escalate: (input: CreateTaskInput) => Promise<TaskView | null>;
   readonly startPreflight: (taskId: string) => Promise<void>;
   readonly generatePlan: (taskId: string) => Promise<void>;
+  readonly executeReadOnly: (taskId: string) => Promise<void>;
   readonly cancel: (taskId: string) => Promise<void>;
   readonly retry: (taskId: string) => Promise<void>;
 }
@@ -29,6 +32,7 @@ export interface TaskCoreView {
 export function useTaskCore(sessionId: string): TaskCoreView {
   const [tasks, setTasks] = useState<readonly TaskView[]>([]);
   const [plan, setPlan] = useState<TaskPlan | null>(null);
+  const [execution, setExecution] = useState<ReadOnlyExecutionView | null>(null);
   const [available, setAvailable] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,6 +112,23 @@ export function useTaskCore(sessionId: string): TaskCoreView {
     []
   );
 
+  const executeReadOnly = useCallback(
+    async (taskId: string) => {
+      setBusy(true);
+      setError(null);
+      try {
+        setExecution(await executeReadOnlyPlan(taskId));
+        await refresh();
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "只读执行失败");
+        await refresh();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh]
+  );
+
   const cancel = useCallback(
     async (taskId: string) => {
       setBusy(true);
@@ -144,6 +165,7 @@ export function useTaskCore(sessionId: string): TaskCoreView {
     tasks,
     current: tasks.at(-1) ?? null,
     plan,
+    execution,
     available,
     busy,
     error,
@@ -151,6 +173,7 @@ export function useTaskCore(sessionId: string): TaskCoreView {
     escalate,
     startPreflight,
     generatePlan,
+    executeReadOnly,
     cancel,
     retry
   };

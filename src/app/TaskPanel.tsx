@@ -1,4 +1,9 @@
-import { TERMINAL_TASK_STATUSES, type TaskPlan, type TaskView } from "../taskCore/protocol";
+import {
+  TERMINAL_TASK_STATUSES,
+  type ReadOnlyExecutionView,
+  type TaskPlan,
+  type TaskView
+} from "../taskCore/protocol";
 import { McpWritePanel } from "./McpWritePanel";
 
 const STATUS_LABELS: Record<TaskView["status"], string> = {
@@ -26,6 +31,8 @@ interface TaskPanelProps {
   readonly onStartPreflight: (taskId: string) => void;
   readonly plan: TaskPlan | null;
   readonly onGeneratePlan: (taskId: string) => void;
+  readonly execution: ReadOnlyExecutionView | null;
+  readonly onExecuteReadOnly: (taskId: string) => void;
   readonly onCancel: (taskId: string) => void;
   readonly onRetry: (taskId: string) => void;
 }
@@ -40,6 +47,8 @@ export function TaskPanel({
   onStartPreflight,
   plan,
   onGeneratePlan,
+  execution,
+  onExecuteReadOnly,
   onCancel,
   onRetry
 }: TaskPanelProps) {
@@ -102,6 +111,18 @@ export function TaskPanel({
             生成计划
           </button>
         ) : null}
+        {task?.status === "QUEUED" &&
+        plan?.taskId === task.taskId &&
+        plan.steps.some((step) => step.safety === "readOnly") ? (
+          <button
+            type="button"
+            className="tool-btn primary"
+            disabled={busy}
+            onClick={() => onExecuteReadOnly(task.taskId)}
+          >
+            执行只读步骤
+          </button>
+        ) : null}
         {task && !terminal && task.status !== "CANCELLING" ? (
           <button
             type="button"
@@ -138,6 +159,24 @@ export function TaskPanel({
               </li>
             ))}
           </ol>
+        </div>
+      ) : null}
+      {execution && task && execution.task.taskId === task.taskId ? (
+        <div className="tool-task-plan" aria-label="只读执行结果">
+          <p className="tool-note">
+            {execution.waitingApproval
+              ? "只读步骤已完成；包含写步骤，等待后续逐次审批，未执行写操作。"
+              : "只读步骤已完成。"}
+          </p>
+          <ul>
+            {execution.results.map((result) => (
+              <li key={result.stepId}>
+                <strong>{result.tool}</strong>
+                <span>{result.isError ? "工具报告失败" : "完成"}</span>
+                <pre className="mcp-write-result">{result.contentPreview}</pre>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
       {task && (task.status === "RUNNING" || task.status === "WAITING_APPROVAL") ? (
