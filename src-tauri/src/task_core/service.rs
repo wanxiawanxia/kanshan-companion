@@ -124,6 +124,42 @@ impl TaskService {
         self.get(task_id)
     }
 
+    pub fn record_plan(
+        &self,
+        task_id: &str,
+        plan: &crate::task_core::planner::ExecutionPlan,
+    ) -> TaskResult<()> {
+        let mut conn = self.db.lock()?;
+        let transaction = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(TaskError::from)?;
+        let status: String = transaction
+            .query_row(
+                "SELECT status FROM tasks WHERE task_id = ?1",
+                [task_id],
+                |row| row.get(0),
+            )
+            .map_err(TaskError::from)?;
+        if TaskStatus::parse(&status) != Some(TaskStatus::Queued) {
+            return Err(TaskError::invalid_transition());
+        }
+        let payload =
+            serde_json::to_value(plan).map_err(|_| TaskError::invalid_input())?;
+        append_event_tx(
+            &transaction,
+            task_id,
+            AppendEvent {
+                event_id: new_id("event"),
+                kind: "PLAN_READY".into(),
+                payload,
+                sequence: None,
+                occurred_at: now_timestamp(),
+            },
+        )?;
+        transaction.commit().map_err(TaskError::from)?;
+        Ok(())
+    }
+
     pub fn start_preflight(&self, task_id: &str) -> TaskResult<TaskRecord> {
         let task = self.get(task_id)?;
         match task.status {

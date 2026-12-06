@@ -7,6 +7,7 @@ use super::{TaskDatabase, TaskError, TaskResult};
 const EVENT_TYPES: &[&str] = &[
     "TASK_CREATED",
     "STATUS_CHANGED",
+    "PLAN_READY",
     "TOOL_CALLED",
     "TOOL_RESULT",
     "PROGRESS",

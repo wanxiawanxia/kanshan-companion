@@ -1,6 +1,7 @@
 use std::sync::{Arc, Barrier};
 
 use crate::task_core::events::list_events;
+use crate::task_core::planner::mock_plan;
 use crate::task_core::repository::get_task;
 use crate::task_core::status::TaskStatus;
 use crate::task_core::test_support::{cleanup_database, temp_database_path};
@@ -64,6 +65,29 @@ fn preflight_rejects_cancelled_task() {
     assert_eq!(
         service.start_preflight(&task.task_id).unwrap_err().code(),
         "TASK_INVALID_TRANSITION"
+    );
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
+fn plan_is_recorded_only_for_queued_tasks() {
+    let (db, service, path) = service("plan-record");
+    let task = service.create_or_get(input("message-plan")).unwrap().0;
+    let plan = mock_plan(&task, "把立方体复制 5 个").unwrap();
+    assert_eq!(
+        service.record_plan(&task.task_id, &plan).unwrap_err().code(),
+        "TASK_INVALID_TRANSITION"
+    );
+
+    service.start_preflight(&task.task_id).unwrap();
+    service.record_plan(&task.task_id, &plan).unwrap();
+    let events = service.events(&task.task_id).unwrap();
+    assert_eq!(events.last().unwrap().kind, "PLAN_READY");
+    assert_eq!(
+        events.last().unwrap().payload["steps"][1]["safety"],
+        "write"
     );
     drop(service);
     drop(db);

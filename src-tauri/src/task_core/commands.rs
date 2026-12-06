@@ -6,7 +6,10 @@ use tauri::{AppHandle, Emitter, State, WebviewWindow};
 use crate::error::{AppError, AppResult};
 use crate::window::WORKBENCH_LABEL;
 
+use crate::chat::ChatHistory;
+
 use super::events::TaskEventRecord;
+use super::planner::{mock_plan, ExecutionPlan};
 use super::repository::TaskRecord;
 use super::{EscalationInput, TaskService};
 
@@ -208,6 +211,44 @@ pub fn task_events(
         .into_iter()
         .map(TaskEventView::from)
         .collect())
+}
+
+#[tauri::command]
+pub fn task_generate_plan(
+    window: WebviewWindow,
+    app: AppHandle,
+    state: State<'_, Option<Arc<TaskService>>>,
+    history: State<'_, Option<ChatHistory>>,
+    task_id: String,
+) -> AppResult<ExecutionPlan> {
+    ensure_workbench(&window)?;
+    let service = service(&state)?;
+    let task = service.get(&task_id).map_err(AppError::from)?;
+    ensure_main_task(&task)?;
+    let history = history.as_ref().ok_or_else(|| {
+        AppError::new("CHAT_HISTORY_UNAVAILABLE", "聊天历史暂时不可用")
+    })?;
+    let loaded = history
+        .load_session(MAIN_SESSION)
+        .map_err(AppError::from)?;
+    let source = loaded
+        .messages
+        .iter()
+        .find(|message| {
+            message.role == "user"
+                && message.client_message_id.as_deref()
+                    == Some(task.source_client_message_id.as_str())
+        })
+        .ok_or_else(|| {
+            AppError::new("TASK_SOURCE_MESSAGE_NOT_FOUND", "找不到任务来源消息")
+        })?;
+    let plan = mock_plan(&task, &source.text).map_err(AppError::from)?;
+    let previous_count = service.events(&task_id).map_err(AppError::from)?.len();
+    service
+        .record_plan(&task_id, &plan)
+        .map_err(AppError::from)?;
+    emit_new_events(&app, &service, &task_id, previous_count)?;
+    Ok(plan)
 }
 
 #[tauri::command]
