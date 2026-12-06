@@ -10,6 +10,7 @@ import {
 import type { ModelConfigView } from "../chat/protocol";
 import { McpSection } from "./McpSection";
 import { MemorySection } from "./MemorySection";
+import { ZhihuSection } from "./ZhihuSection";
 import type { MemoryView } from "./useMemory";
 
 interface SettingsDrawerProps {
@@ -169,6 +170,28 @@ export function SettingsDrawer({
 
         <section className="tool-drawer-section">
           <h3>模型</h3>
+          <div className="tool-actions" aria-label="模型预设">
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => {
+                setBaseUrl("https://api.deepseek.com/v1");
+                setModelName("deepseek-chat");
+              }}
+            >
+              DeepSeek Chat
+            </button>
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => {
+                setBaseUrl("https://api.deepseek.com/v1");
+                setModelName("deepseek-reasoner");
+              }}
+            >
+              DeepSeek Reasoner
+            </button>
+          </div>
           <label className="tool-field">
             <span>服务地址</span>
             <input
@@ -247,6 +270,7 @@ export function SettingsDrawer({
 
         <MemorySection memory={memory} />
         <McpSection />
+        <ZhihuSection />
 
         <section className="tool-drawer-section">
           <h3>数据</h3>

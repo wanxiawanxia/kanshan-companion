@@ -329,12 +329,15 @@ try {
   await page.waitForSelector(".tool-drawer");
   const drawerText = await page.locator(".tool-drawer").innerText();
   assert(
-    drawerText.includes("模型") && drawerText.includes("数据") && drawerText.includes("关于"),
-    "设置抽屉三段"
+    drawerText.includes("模型") &&
+      drawerText.includes("数据") &&
+      drawerText.includes("关于") &&
+      drawerText.includes("知乎数据"),
+    "设置抽屉含模型、数据、关于与知乎区"
   );
   assert(
-    (await page.locator('.tool-drawer input[type="password"]').count()) === 1,
-    "Key 为只写密码框"
+    (await page.locator('.tool-drawer input[type="password"]').count()) === 2,
+    "模型 Key 与知乎密钥均为只写密码框"
   );
   assert(!drawerText.includes("鉴权连通"), "未验证时不显示鉴权连通");
   await page.waitForFunction(() =>
