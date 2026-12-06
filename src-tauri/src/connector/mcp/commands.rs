@@ -5,6 +5,11 @@ use tauri::{State, WebviewWindow};
 use crate::error::{AppError, AppResult};
 use crate::window::WORKBENCH_LABEL;
 
+use crate::task_core::operations::{
+    get_operation, list_operations_for_task, OperationState,
+};
+use crate::task_core::repository::TaskRecord;
+use crate::task_core::status::TaskStatus;
 use crate::task_core::TaskService;
 
 use super::{
@@ -36,6 +41,64 @@ fn tasks(
         .as_ref()
         .cloned()
         .ok_or_else(|| AppError::new("TASK_STORE_UNAVAILABLE", "任务存储不可用"))
+}
+
+fn plan_write_step(
+    service: &TaskService,
+    task_id: &str,
+    server_id: &str,
+    tool: &str,
+) -> AppResult<crate::task_core::planner::ExecutionPlan> {
+    let plan = service
+        .latest_plan(task_id)
+        .map_err(AppError::from)?
+        .ok_or_else(|| AppError::new("TASK_PLAN_MISSING", "任务还没有执行计划"))?;
+    let matched = plan.steps.iter().any(|step| {
+        step.safety == "write"
+            && step.server_id.as_deref() == Some(server_id)
+            && step.tool.as_deref() == Some(tool)
+    });
+    if !matched {
+        return Err(AppError::new(
+            "PLAN_WRITE_STEP_NOT_FOUND",
+            "写操作不在当前任务的计划中",
+        ));
+    }
+    Ok(plan)
+}
+
+fn finish_writes_if_ready(
+    service: &TaskService,
+    task: &TaskRecord,
+    plan: &crate::task_core::planner::ExecutionPlan,
+) -> AppResult<TaskRecord> {
+    let write_steps: Vec<_> = plan
+        .steps
+        .iter()
+        .filter(|step| step.safety == "write")
+        .collect();
+    let operations = list_operations_for_task(service.database(), &task.task_id)
+        .map_err(AppError::from)?;
+    let completed = operations
+        .iter()
+        .filter(|operation| {
+            operation.attempt_id == task.attempt_id
+                && operation.state == OperationState::Done
+                && write_steps.iter().any(|step| {
+                    step.server_id.as_deref() == operation.server_id.as_deref()
+                        && step.tool.as_deref() == Some(operation.tool_name.as_str())
+                })
+        })
+        .count();
+    if completed < write_steps.len() {
+        return Ok(task.clone());
+    }
+    service
+        .transition(&task.task_id, TaskStatus::Running, None)
+        .map_err(AppError::from)?;
+    service
+        .transition(&task.task_id, TaskStatus::Succeeded, None)
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -91,6 +154,23 @@ pub async fn mcp_prepare_write(
 ) -> AppResult<WritePreview> {
     ensure_workbench(&window)?;
     let task_service = tasks(&tasks_state)?;
+    let task = task_service.get(&task_id).map_err(AppError::from)?;
+    if task.status != TaskStatus::WaitingApproval {
+        return Err(AppError::new(
+            "TASK_INVALID_TRANSITION",
+            "任务当前不在写审批状态",
+        ));
+    }
+    task_service
+        .latest_plan(&task_id)
+        .map_err(AppError::from)?
+        .ok_or_else(|| AppError::new("TASK_PLAN_MISSING", "任务还没有执行计划"))?;
+    crate::connector::mcp::commands::plan_write_step(
+        task_service.as_ref(),
+        &task_id,
+        &server_id,
+        &tool,
+    )?;
     mcp_result(
         runtime(&state)?
             .prepare_write(
@@ -115,11 +195,20 @@ pub async fn mcp_confirm_write(
 ) -> AppResult<WriteOutcome> {
     ensure_workbench(&window)?;
     let task_service = tasks(&tasks_state)?;
-    mcp_result(
+    let operation = get_operation(task_service.database(), &operation_id)
+        .map_err(AppError::from)?;
+    let task = task_service.get(&operation.task_id).map_err(AppError::from)?;
+    let plan = task_service
+        .latest_plan(&operation.task_id)
+        .map_err(AppError::from)?
+        .ok_or_else(|| AppError::new("TASK_PLAN_MISSING", "任务还没有执行计划"))?;
+    let outcome = mcp_result(
         runtime(&state)?
             .confirm_write(task_service.as_ref(), &operation_id, arguments)
             .await,
-    )
+    )?;
+    finish_writes_if_ready(task_service.as_ref(), &task, &plan)?;
+    Ok(outcome)
 }
 
 #[tauri::command]

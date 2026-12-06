@@ -33,6 +33,7 @@ interface TaskPanelProps {
   readonly onGeneratePlan: (taskId: string) => void;
   readonly execution: ReadOnlyExecutionView | null;
   readonly onExecuteReadOnly: (taskId: string) => void;
+  readonly onRefreshTask: () => Promise<void>;
   readonly onCancel: (taskId: string) => void;
   readonly onRetry: (taskId: string) => void;
 }
@@ -49,6 +50,7 @@ export function TaskPanel({
   onGeneratePlan,
   execution,
   onExecuteReadOnly,
+  onRefreshTask,
   onCancel,
   onRetry
 }: TaskPanelProps) {
@@ -180,7 +182,11 @@ export function TaskPanel({
         </div>
       ) : null}
       {task && (task.status === "RUNNING" || task.status === "WAITING_APPROVAL") ? (
-        <McpWritePanel task={task} />
+        <McpWritePanel
+          task={task}
+          plan={plan}
+          onConfirmed={onRefreshTask}
+        />
       ) : null}
       {error ? (
         <p className="tool-error" role="alert">
