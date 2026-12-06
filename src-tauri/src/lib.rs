@@ -16,6 +16,7 @@ pub mod task_core;
 mod tray;
 mod window;
 mod zhihu;
+mod zhihu_oauth;
 
 pub fn run() {
     let (task_service, chat_history, chat_state) = match task_core::TaskDatabase::open_default() {
@@ -112,7 +113,12 @@ pub fn run() {
             zhihu::save_zhihu_access_secret,
             zhihu::clear_zhihu_access_secret,
             zhihu::zhihu_search,
-            zhihu::zhihu_quota
+            zhihu::zhihu_quota,
+            zhihu_oauth::zhihu_oauth_status,
+            zhihu_oauth::save_zhihu_oauth_app,
+            zhihu_oauth::clear_zhihu_oauth_app,
+            zhihu_oauth::zhihu_oauth_login,
+            zhihu_oauth::zhihu_oauth_logout
         ])
         .setup(|app| {
             if let Some(companion) = app.get_webview_window(window::WINDOW_LABEL) {

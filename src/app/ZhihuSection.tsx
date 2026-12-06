@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { openExternal } from "../shell/shellApi";
+import { ZhihuLoginSection } from "./ZhihuLoginSection";
 import {
   clearZhihuSecret,
   getZhihuConfig,
@@ -110,6 +111,7 @@ export function ZhihuSection() {
   return (
     <section className="tool-drawer-section zhihu-section" aria-label="知乎数据">
       <h3>知乎数据</h3>
+      <ZhihuLoginSection />
       <p className="tool-note">
         Access Secret 只保存在 Windows 凭据管理器；这里只做实时检索测试，不上传聊天内容。
       </p>
