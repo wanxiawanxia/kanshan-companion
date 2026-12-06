@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { errorText } from "../chat/errors";
 import {
   ChatApiError,
+  clearChatHistory,
   clearModelApiKey,
   saveModelConfig,
   testModelConnection
@@ -23,6 +24,7 @@ interface SettingsDrawerProps {
   readonly onClose: () => void;
   readonly onModelChange: (config: ModelConfigView) => void;
   readonly onClearData: () => void;
+  readonly onChatHistoryCleared: () => void;
 }
 
 function codeOf(error: unknown): string {
@@ -38,7 +40,8 @@ export function SettingsDrawer({
   onDiscardLegacyDraft,
   onClose,
   onModelChange,
-  onClearData
+  onClearData,
+  onChatHistoryCleared
 }: SettingsDrawerProps) {
   const [baseUrl, setBaseUrl] = useState(model?.baseUrl ?? "");
   const [modelName, setModelName] = useState(model?.model ?? "");
@@ -50,6 +53,8 @@ export function SettingsDrawer({
   const [legacyNotice, setLegacyNotice] = useState<string | null>(null);
   const [confirmLegacyDelete, setConfirmLegacyDelete] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmChatClear, setConfirmChatClear] = useState(false);
+  const [chatNotice, setChatNotice] = useState<string | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -97,6 +102,21 @@ export function SettingsDrawer({
       setNotice("已保存");
     } catch (caught) {
       setError(errorText(codeOf(caught)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearHistory = async () => {
+    setBusy(true);
+    setChatNotice(null);
+    try {
+      await clearChatHistory("main");
+      setConfirmChatClear(false);
+      setChatNotice("聊天记录已清空，任务记录不受影响");
+      onChatHistoryCleared();
+    } catch (caught) {
+      setChatNotice(caught instanceof Error ? caught.message : "清空聊天记录失败");
     } finally {
       setBusy(false);
     }
@@ -274,6 +294,42 @@ export function SettingsDrawer({
 
         <section className="tool-drawer-section">
           <h3>数据</h3>
+          {confirmChatClear ? (
+            <div className="tool-confirm" role="alertdialog" aria-label="确认清空聊天记录">
+              <p>将清除当前 main 会话的聊天消息和最终回答，无法恢复；任务记录不会删除。</p>
+              <div className="tool-drawer-actions">
+                <button
+                  type="button"
+                  className="tool-btn danger"
+                  disabled={busy}
+                  onClick={() => void clearHistory()}
+                >
+                  确认清空聊天
+                </button>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() => setConfirmChatClear(false)}
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="tool-btn"
+              disabled={busy}
+              onClick={() => setConfirmChatClear(true)}
+            >
+              清空聊天记录
+            </button>
+          )}
+          {chatNotice ? (
+            <p className="tool-note" role="status">
+              {chatNotice}
+            </p>
+          ) : null}
           {confirmClear ? (
             <div
               className="tool-confirm"

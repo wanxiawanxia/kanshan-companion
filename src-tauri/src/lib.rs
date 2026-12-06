@@ -85,6 +85,7 @@ pub fn run() {
             chat::commands::get_chat_snapshot,
             chat::commands::send_message,
             chat::commands::cancel_chat,
+            chat::commands::clear_chat_history,
             task_core::commands::task_create_from_message,
             task_core::commands::task_get,
             task_core::commands::task_list,

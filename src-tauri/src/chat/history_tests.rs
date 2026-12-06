@@ -84,6 +84,26 @@ fn task_source_message_matches_restored_user_message() {
 }
 
 #[test]
+fn clear_session_removes_messages_and_sequence() {
+    let path = temp_database_path("chat-clear");
+    let db = Arc::new(TaskDatabase::open(&path).unwrap());
+    let history = ChatHistory::new(Arc::clone(&db));
+    history
+        .save_message(&message("u1", Some("c1"), "user", "hello", "done"), 1)
+        .unwrap();
+    history
+        .save_message(&message("a1", None, "assistant", "hi", "done"), 2)
+        .unwrap();
+    history.clear_session(MAIN_SESSION).unwrap();
+    let loaded = history.load_session(MAIN_SESSION).unwrap();
+    assert!(loaded.messages.is_empty());
+    assert_eq!(loaded.last_seq, 0);
+    drop(history);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
 fn streaming_messages_are_never_persisted() {
     let path = temp_database_path("chat-streaming");
     let db = Arc::new(TaskDatabase::open(&path).unwrap());
