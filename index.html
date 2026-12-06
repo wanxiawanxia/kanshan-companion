@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>看山·共进｜Windows 桌面经验伙伴 v0.3.4</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --paper: #f4efe4;
+        --paper-deep: #e8dfcd;
+        --ink: #2c2924;
+        --ink-soft: #6b6255;
+        --accent: #8a4b2f;
+        --line: #d2c5ae;
+        --good: #35624c;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif;
+        line-height: 1.7;
+      }
+      main { width: min(960px, calc(100% - 40px)); margin: 0 auto; padding: 48px 0 72px; }
+      .eyebrow { color: var(--accent); letter-spacing: .18em; font-size: 12px; }
+      h1 { margin: 10px 0 12px; font-size: clamp(32px, 5vw, 56px); line-height: 1.18; }
+      .lead { max-width: 720px; color: var(--ink-soft); font-size: 18px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 32px 0; }
+      .card { padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #fffdf7; }
+      .card strong { display: block; margin-bottom: 6px; }
+      .downloads { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 8px; }
+      .button {
+        display: inline-block; padding: 12px 18px; border: 1px solid var(--accent);
+        border-radius: 10px; background: var(--accent); color: #fff8ee; text-decoration: none;
+      }
+      .button.secondary { background: #fffaf0; color: var(--ink); border-color: var(--line); }
+      .meta { color: var(--ink-soft); font-size: 13px; }
+      .hash { margin-top: 24px; overflow-wrap: anywhere; }
+      .hash code { display: block; padding: 10px 12px; border-radius: 8px; background: var(--paper-deep); font-size: 12px; }
+      h2 { margin-top: 42px; font-size: 22px; }
+      ul { padding-left: 20px; }
+      .good { color: var(--good); }
+      .note { padding: 14px 16px; border-left: 3px solid var(--accent); background: var(--paper-deep); border-radius: 6px; }
+      .links { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0; }
+      .links a { color: var(--accent); }
+      footer { margin-top: 48px; color: var(--ink-soft); font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">知乎黑客松 S3 · 桌面数字伙伴 · v0.3.4</div>
+      <h1>把答主的经验，放到桌面手边</h1>
+      <p class="lead">
+        看山·共进是 Windows 桌面经验伙伴：把知乎里“在具体场景踩过坑”的经验整理成可追溯、可确认、可实践的圆桌，
+        并用知乎账号登录把“谁在用”这件事说清楚。每条经验保留答主、时间、条件、原文链接与摘录；
+        采纳不授权，启用只按桌主声明授予能力。
+      </p>
+
+      <div class="downloads">
+        <a class="button" href="https://github.com/wanxiawanxia/lzl-kanshan/releases/download/v0.3.4/kanshan-0.3.4-x64-setup.exe">
+          下载安装包（Windows x64 · 11.3 MB）
+        </a>
+        <a class="button secondary" href="https://github.com/wanxiawanxia/lzl-kanshan/releases/download/v0.3.4/kanshan-0.3.4-portable.zip">
+          免安装 zip（11.0 MB）
+        </a>
+      </div>
+      <div class="meta">
+        版本 0.3.4 · 2026-12-06 ·
+        <a href="https://github.com/wanxiawanxia/lzl-kanshan/releases/tag/v0.3.4">Release 说明</a> ·
+        <a href="https://github.com/wanxiawanxia/lzl-kanshan">代码仓库</a>
+      </div>
+
+      <p class="note">
+        安装包未做商业代码签名；Windows 提示“已保护你的电脑”时，选择“更多信息 → 仍要运行”。
+        免安装 zip 解压后直接运行 <code>kanshan-companion.exe</code>（需要系统已安装 WebView2 运行时，Windows 10/11 一般自带）。
+      </p>
+
+      <h2>0.3.4 新增</h2>
+      <ul>
+        <li><strong>知乎账号登录（OAuth 2.0）</strong>：设置 → 知乎 → 保存 App ID / App Key / 公网回调地址；授权后复制浏览器地址栏或授权码粘回应用即完成登录，显示知乎昵称、头像与一句话介绍。</li>
+        <li>应用密钥与访问令牌只保存在 Windows 凭据管理器；退出登录只清令牌；凭证变更后旧令牌自动作废。</li>
+        <li>该版本已用真实知乎账号完成授权、换令牌与资料读取验收。</li>
+      </ul>
+
+      <h2>一分钟看到什么</h2>
+      <div class="grid">
+        <div class="card"><strong>四页工作台</strong>提问 / 经验 / 实践 / 回流四页切换；最小窗口 960×640，无门户页面。</div>
+        <div class="card"><strong>按经验处理</strong>选中一条经验后点「让看山处理」，结果只依据该条原文并标注依据答主。</div>
+        <div class="card"><strong>署名与原文</strong>每条经验显示答主、时间、适用条件与原文链接；「打开原文」用系统默认浏览器打开。</div>
+        <div class="card"><strong>实践与回流</strong>「我试过」记录结果、环境、成本；「写经验」生成六段草稿，「生成反馈文本」可编辑后复制，由你自行发布。</div>
+        <div class="card"><strong>知乎实时检索</strong>在设置里配置知乎 Access Secret 后可实时检索并显示当日额度；额度耗尽时如实提示。</div>
+        <div class="card"><strong>聊天历史与任务底座</strong>main 会话消息跨重启恢复；任务面板、预检与只读执行链路已接入。</div>
+        <div class="card"><strong>MCP 与 Blender</strong>MCP 只读运行时与设置页；Blender 支持本机 MCP 配置、写审批与受限恢复（需自备 Blender）。</div>
+        <div class="card"><strong>记忆与首启</strong>首启面板可跳过；兴趣与实践生成待确认记忆，确认后按关键词召回并显示依据条。</div>
+      </div>
+
+      <h2>系统要求</h2>
+      <ul>
+        <li>Windows 10（1809 及以上）或 Windows 11，64 位。</li>
+        <li>工作台默认 1180×760，最小 960×640；约 200MB 磁盘空间。</li>
+        <li>快照与本地流程不需要联网；模型处理、知乎登录与实时检索需要联网。</li>
+        <li>无需 Node、Rust、Python；模型可自备 OpenAI 兼容服务（也可用本机 Ollama）。</li>
+      </ul>
+
+      <h2>已知限制</h2>
+      <ul>
+        <li>模型处理需在设置 → 模型里自备服务地址、模型名与 Key（本地服务可免 Key）；未配置时显示“未配置模型”，不生成假回答。</li>
+        <li>知乎登录依赖用户本人完成授权页确认；授权回调需与赛事项目页登记值一致，当前没有 refresh token，过期需重新授权。</li>
+        <li>实时知乎检索依赖 Access Secret 与每日额度；Blender 执行需本机 MCP 与 Blender 配置，未配置时只显示手动步骤。</li>
+        <li>深度任务执行器目前是 mock 链路（预检/计划/只读/写审批），不能写成真实自动执行。</li>
+        <li>采纳、实践、草稿与已确认记忆保存在当前用户设备，跨设备不同步；聊天记录保存在本机。</li>
+        <li>Key、App Key 与知乎令牌只保存在 Windows 凭据管理器；不上传、不写普通配置文件或日志。</li>
+        <li>本版本不自动发布、不自动评论、不自动私信。</li>
+        <li>尚未在干净 Windows 机器上验收。</li>
+      </ul>
+
+      <h2>校验和</h2>
+      <div class="hash">
+        <strong>安装包 · SHA256</strong>
+        <code>2DCD74DA876181CF2F7C1C34A1501487B33CADEFF07B8CDBC31E4DD9F01F97EB</code>
+        <strong>免安装 zip · SHA256</strong>
+        <code>603A6454E3A06CC216DDDB6ABE44931C962DCB3742DA20BE98DA9F4C09773DA8</code>
+      </div>
+
+      <h2>验证与说明</h2>
+      <ul>
+        <li>安装后从开始菜单启动；角色在桌面右下角，单击角色打开轻聊气泡，托盘「打开工作台」进入工作台。</li>
+        <li>安装包默认安装到当前用户目录，不需要管理员权限。</li>
+        <li>完整运行说明见仓库 <code>docs/运行说明.md</code>。</li>
+        <li>若杀毒软件误报，可改用免安装 zip。</li>
+      </ul>
+
+      <div class="links">
+        <a href="https://github.com/wanxiawanxia/lzl-kanshan">GitHub 仓库</a>
+        <a href="https://github.com/wanxiawanxia/lzl-kanshan/releases/tag/v0.3.4">Release v0.3.4</a>
+        <a href="https://github.com/wanxiawanxia/lzl-kanshan/blob/main/docs/%E8%BF%90%E8%A1%8C%E8%AF%B4%E6%98%8E.md">运行说明</a>
+        <a href="https://github.com/wanxiawanxia/kanshan-companion">镜像仓库</a>
+      </div>
+
+      <footer>版本 v0.3.4 · 2026-12-06 · 刘看山形象与相关素材由赛事方提供，使用遵循赛事规则。</footer>
+    </main>
+  </body>
+</html>
