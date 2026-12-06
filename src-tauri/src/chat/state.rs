@@ -68,6 +68,17 @@ fn now_millis() -> String {
 }
 
 impl ChatState {
+    pub fn restore(messages: Vec<ChatMessage>, next_seq: u64) -> Self {
+        Self {
+            inner: Mutex::new(ChatInner {
+                messages,
+                next_seq: next_seq.max(1),
+                next_generation: 1,
+                active: None,
+            }),
+        }
+    }
+
     fn lock(&self) -> AppResult<std::sync::MutexGuard<'_, ChatInner>> {
         self.inner.lock().map_err(|_| lock_error())
     }
@@ -97,11 +108,7 @@ impl ChatState {
         Ok(self.lock()?.active.is_some())
     }
 
-    pub fn start_exchange(
-        &self,
-        client_message_id: &str,
-        text: &str,
-    ) -> AppResult<StartResult> {
+    pub fn start_exchange(&self, client_message_id: &str, text: &str) -> AppResult<StartResult> {
         if client_message_id.trim().is_empty() {
             return Err(AppError::new("INVALID_MESSAGE", "消息标识不能为空"));
         }
@@ -199,9 +206,7 @@ impl ChatState {
         let active_matches = inner
             .active
             .as_ref()
-            .map(|active| {
-                active.generation == generation && active.message_id == message_id
-            })
+            .map(|active| active.generation == generation && active.message_id == message_id)
             .unwrap_or(false);
         if !active_matches {
             return Ok(None);
@@ -230,9 +235,7 @@ impl ChatState {
         let active_matches = inner
             .active
             .as_ref()
-            .map(|active| {
-                active.generation == generation && active.message_id == message_id
-            })
+            .map(|active| active.generation == generation && active.message_id == message_id)
             .unwrap_or(false);
         if !active_matches {
             return Ok(None);
@@ -280,17 +283,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn restore_seeds_messages_and_continues_sequence() {
+        let restored = ChatState::restore(
+            vec![ChatMessage {
+                message_id: "u-old".into(),
+                session_id: MAIN_SESSION.into(),
+                client_message_id: Some("old".into()),
+                role: "user".into(),
+                text: "old question".into(),
+                status: "done".into(),
+                error_code: None,
+                created_at: "1".into(),
+            }],
+            7,
+        );
+        assert_eq!(restored.snapshot().unwrap().len(), 1);
+        let StartResult::Started(started) = restored
+            .start_exchange("client-new", "new question")
+            .unwrap()
+        else {
+            panic!("expected started");
+        };
+        assert_eq!(started.user_seq, 7);
+        assert_eq!(started.assistant_seq, 8);
+    }
+
+    #[test]
     fn start_exchange_is_idempotent() {
         let state = ChatState::default();
-        let StartResult::Started(started) =
-            state.start_exchange("client-1", "hello").unwrap()
+        let StartResult::Started(started) = state.start_exchange("client-1", "hello").unwrap()
         else {
             panic!("expected started");
         };
         assert!(state.is_busy().unwrap());
-        state.finish(started.generation, &started.assistant.message_id, "done", None).unwrap();
-        let StartResult::Existing(existing) =
-            state.start_exchange("client-1", "hello").unwrap()
+        state
+            .finish(
+                started.generation,
+                &started.assistant.message_id,
+                "done",
+                None,
+            )
+            .unwrap();
+        let StartResult::Existing(existing) = state.start_exchange("client-1", "hello").unwrap()
         else {
             panic!("expected existing");
         };
@@ -301,8 +335,7 @@ mod tests {
     #[test]
     fn rejects_second_exchange_while_busy() {
         let state = ChatState::default();
-        let StartResult::Started(started) =
-            state.start_exchange("client-1", "hello").unwrap()
+        let StartResult::Started(started) = state.start_exchange("client-1", "hello").unwrap()
         else {
             panic!("expected started");
         };
@@ -311,20 +344,30 @@ mod tests {
             Ok(_) => panic!("expected busy error"),
         };
         assert_eq!(error.code, "CHAT_BUSY");
-        state.finish(started.generation, &started.assistant.message_id, "done", None).unwrap();
+        state
+            .finish(
+                started.generation,
+                &started.assistant.message_id,
+                "done",
+                None,
+            )
+            .unwrap();
         assert!(!state.is_busy().unwrap());
     }
 
     #[test]
     fn append_delta_and_finish_update_the_assistant_message() {
         let state = ChatState::default();
-        let StartResult::Started(started) =
-            state.start_exchange("client-1", "hello").unwrap()
+        let StartResult::Started(started) = state.start_exchange("client-1", "hello").unwrap()
         else {
             panic!("expected started");
         };
         assert!(state
-            .append_delta(started.generation + 1, &started.assistant.message_id, "stale")
+            .append_delta(
+                started.generation + 1,
+                &started.assistant.message_id,
+                "stale"
+            )
             .unwrap()
             .is_none());
         let (message, _) = state
@@ -333,7 +376,12 @@ mod tests {
             .unwrap();
         assert_eq!(message.text, "你");
         let (finished, _) = state
-            .finish(started.generation, &started.assistant.message_id, "done", None)
+            .finish(
+                started.generation,
+                &started.assistant.message_id,
+                "done",
+                None,
+            )
             .unwrap()
             .unwrap();
         assert_eq!(finished.status, "done");
@@ -347,8 +395,7 @@ mod tests {
     #[test]
     fn cancel_marks_cancelled_and_finish_is_ignored() {
         let state = ChatState::default();
-        let StartResult::Started(started) =
-            state.start_exchange("client-1", "hello").unwrap()
+        let StartResult::Started(started) = state.start_exchange("client-1", "hello").unwrap()
         else {
             panic!("expected started");
         };
@@ -356,7 +403,12 @@ mod tests {
         assert_eq!(cancelled.status, "cancelled");
         assert!(!state.is_busy().unwrap());
         assert!(state
-            .finish(started.generation, &started.assistant.message_id, "done", None)
+            .finish(
+                started.generation,
+                &started.assistant.message_id,
+                "done",
+                None
+            )
             .unwrap()
             .is_none());
     }
@@ -364,17 +416,22 @@ mod tests {
     #[test]
     fn history_excludes_empty_assistant_and_keeps_last_turns() {
         let state = ChatState::default();
-        let StartResult::Started(started) =
-            state.start_exchange("client-1", "first").unwrap()
+        let StartResult::Started(started) = state.start_exchange("client-1", "first").unwrap()
         else {
             panic!("expected started");
         };
         state
             .append_delta(started.generation, &started.assistant.message_id, "ok")
             .unwrap();
-        state.finish(started.generation, &started.assistant.message_id, "done", None).unwrap();
-        let StartResult::Started(second) =
-            state.start_exchange("client-2", "second").unwrap()
+        state
+            .finish(
+                started.generation,
+                &started.assistant.message_id,
+                "done",
+                None,
+            )
+            .unwrap();
+        let StartResult::Started(second) = state.start_exchange("client-2", "second").unwrap()
         else {
             panic!("expected started");
         };

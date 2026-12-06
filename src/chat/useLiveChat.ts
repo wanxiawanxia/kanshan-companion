@@ -84,8 +84,12 @@ export function useLiveChat(): LiveChatView {
     try {
       const snapshot = await getChatSnapshot();
       setState((previous) => applySnapshot(previous, snapshot));
-    } catch {
-      setState((previous) => ({ ...previous, connected: false }));
+    } catch (error) {
+      setState((previous) => ({
+        ...previous,
+        connected: false,
+        errorCode: codeOf(error)
+      }));
     }
   }, []);
 
