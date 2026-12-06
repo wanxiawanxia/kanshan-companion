@@ -337,6 +337,13 @@ try {
     "Key 为只写密码框"
   );
   assert(!drawerText.includes("鉴权连通"), "未验证时不显示鉴权连通");
+  await page.waitForFunction(() =>
+    document.querySelector(".mcp-section")?.textContent?.includes("MCP 暂不可用")
+  );
+  assert(
+    (await page.locator(".mcp-section").count()) === 1,
+    "MCP 设置区在预览环境如实降级"
+  );
   assert((await activeLabel(page)) === "关闭设置", "抽屉打开时焦点落在关闭按钮");
 
   const memoryText = await page.locator(".tool-drawer").innerText();
@@ -401,6 +408,7 @@ try {
         covered.push(`${label}:缺失`);
         continue;
       }
+      button.scrollIntoView({ block: "center" });
       const box = button.getBoundingClientRect();
       const top = document.elementFromPoint(
         box.left + box.width / 2,
