@@ -7,6 +7,7 @@ import { resolveCompanionAsset } from "../shell/character";
 import { AskPanel } from "./AskPanel";
 import { ExperienceDetail } from "./ExperienceDetail";
 import { ExperienceList } from "./ExperienceList";
+import { TaskPanel } from "./TaskPanel";
 import { interestFact, practiceFact } from "./memoryFacts";
 import { buildMemoryContext, mergeContext } from "./memoryRecall";
 import { OnboardingPanel } from "./OnboardingPanel";
@@ -24,6 +25,7 @@ import {
 } from "./toolState";
 import { draftForCard } from "./drafts";
 import { useMemory } from "./useMemory";
+import { useTaskCore } from "../taskCore/useTaskCore";
 import { useWorkspaceState } from "./useWorkspaceState";
 import { sampleQuestion } from "./workspace";
 import "./tool.css";
@@ -47,6 +49,7 @@ export function Workbench() {
   const ws = useWorkspaceState();
   const chat = useLiveChat();
   const memory = useMemory();
+  const tasks = useTaskCore("main");
   const [filter, setFilter] = useState<FilterId>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -111,6 +114,10 @@ export function Workbench() {
       unlisten?.();
     };
   }, []);
+
+  const lastUserMessage = [...chat.messages]
+    .reverse()
+    .find((message) => message.role === "user");
 
   const stage = deriveStage({
     adopted: ws.adopted,
@@ -183,6 +190,24 @@ export function Workbench() {
             onProcess={() => void onProcess()}
             onQueryChange={handleQueryChange}
             onOpenSettings={() => setDrawerOpen(true)}
+          />
+          <TaskPanel
+            task={tasks.current}
+            available={tasks.available}
+            busy={tasks.busy}
+            error={tasks.error}
+            canEscalate={selected !== null && lastUserMessage !== undefined}
+            onEscalate={() => {
+              if (!selected || !lastUserMessage) return;
+              void tasks.escalate({
+                sessionId: lastUserMessage.sessionId,
+                messageId: lastUserMessage.clientMessageId ?? lastUserMessage.messageId,
+                moduleVersion: `snapshot:${selected.seat.seat_revision}`,
+                mode: "workbench"
+              });
+            }}
+            onCancel={(taskId) => void tasks.cancel(taskId)}
+            onRetry={(taskId) => void tasks.retry(taskId)}
           />
           <ExperienceList
             items={ws.items}
