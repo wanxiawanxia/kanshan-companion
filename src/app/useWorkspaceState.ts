@@ -6,13 +6,20 @@ import {
   type PracticeFeedback,
   type PracticeResult
 } from "../experience/feedback";
+import { setCardDraft } from "./drafts";
 import { buildToolItems, type ToolItem } from "./toolState";
-import { createDemoWorkspace, type DemoWorkspace } from "./workspace";
+import {
+  createDemoWorkspace,
+  demoLegacyCardIds,
+  tryLoadWorkspace,
+  type DemoWorkspace
+} from "./workspace";
 import {
   DEFAULT_WORKSPACE_STATE,
   WORKSPACE_STORAGE_KEY,
   browserWorkspaceStorage,
   loadWorkspaceState,
+  saveWorkspaceState,
   updateWorkspaceState,
   type WorkspacePatch
 } from "./workspaceStorage";
@@ -22,27 +29,35 @@ export interface PracticeInput {
   readonly result: PracticeResult;
   readonly environment: string | null;
   readonly cost: string | null;
+  readonly attested: boolean;
 }
 
 export interface WorkspaceView {
   readonly loaded: boolean;
+  readonly loadError: boolean;
   readonly workspace: DemoWorkspace | null;
   readonly items: readonly ToolItem[];
   readonly adopted: readonly string[];
   readonly practiced: readonly string[];
   readonly feedback: FeedbackSnapshot;
-  readonly draft: string | null;
+  readonly drafts: Readonly<Record<string, string>>;
+  readonly legacyDraft: string | null;
   readonly persistFailed: boolean;
   readonly toggleAdopt: (id: string) => void;
   readonly submitPractice: (input: PracticeInput) => boolean;
   readonly listPractice: (cardId: string) => readonly PracticeFeedback[];
-  readonly setDraft: (value: string | null) => void;
+  readonly setDraft: (cardId: string, value: string) => void;
+  readonly discardLegacyDraft: () => void;
+  readonly retryLoad: () => void;
   readonly clearAll: () => void;
 }
 
 function readSaved() {
   const storage = browserWorkspaceStorage();
-  return storage ? loadWorkspaceState(storage) : DEFAULT_WORKSPACE_STATE;
+  if (!storage) return DEFAULT_WORKSPACE_STATE;
+  const saved = loadWorkspaceState(storage, { legacyCardIds: demoLegacyCardIds() });
+  saveWorkspaceState(storage, saved);
+  return saved;
 }
 
 export function useWorkspaceState(): WorkspaceView {
@@ -52,19 +67,34 @@ export function useWorkspaceState(): WorkspaceView {
     storeRef.current = createFeedbackStore({ snapshot: saved.feedback });
   }
   const [workspace, setWorkspace] = useState<DemoWorkspace | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [adopted, setAdopted] = useState<readonly string[]>(saved.adopted);
   const [feedback, setFeedback] = useState<FeedbackSnapshot>(saved.feedback);
-  const [draft, setDraftState] = useState<string | null>(saved.draft);
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>(saved.drafts);
+  const [legacyDraft, setLegacyDraft] = useState<string | null>(saved.legacyDraft);
   const [persistFailed, setPersistFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void createDemoWorkspace().then((loaded) => {
-      if (active) setWorkspace(loaded);
+    void tryLoadWorkspace(createDemoWorkspace).then((result) => {
+      if (!active) return;
+      if (result.ok) {
+        setWorkspace(result.workspace);
+      } else {
+        setWorkspace(null);
+        setLoadError(true);
+      }
     });
     return () => {
       active = false;
     };
+  }, [loadAttempt]);
+
+  const retryLoad = useCallback(() => {
+    setLoadError(false);
+    setWorkspace(null);
+    setLoadAttempt((attempt) => attempt + 1);
   }, []);
 
   const persist = useCallback((patch: WorkspacePatch) => {
@@ -99,6 +129,8 @@ export function useWorkspaceState(): WorkspaceView {
           cardId: input.cardId,
           taskStatus: "SUCCEEDED",
           usedCardIds: [input.cardId],
+          verification: "USER_ATTESTED",
+          attested: input.attested,
           result: input.result,
           environment: input.environment,
           cost: input.cost
@@ -119,12 +151,20 @@ export function useWorkspaceState(): WorkspaceView {
   }, []);
 
   const setDraft = useCallback(
-    (value: string | null) => {
-      setDraftState(value);
-      persist({ draft: value });
+    (cardId: string, value: string) => {
+      setDrafts((current) => {
+        const next = setCardDraft(current, cardId, value);
+        persist({ drafts: next });
+        return next;
+      });
     },
     [persist]
   );
+
+  const discardLegacyDraft = useCallback(() => {
+    setLegacyDraft(null);
+    persist({ legacyDraft: null });
+  }, [persist]);
 
   const clearAll = useCallback(() => {
     try {
@@ -146,17 +186,21 @@ export function useWorkspaceState(): WorkspaceView {
 
   return {
     loaded: workspace !== null,
+    loadError,
     workspace,
     items,
     adopted,
     practiced,
     feedback,
-    draft,
+    drafts,
+    legacyDraft,
     persistFailed,
     toggleAdopt,
     submitPractice,
     listPractice,
     setDraft,
+    discardLegacyDraft,
+    retryLoad,
     clearAll
   };
 }

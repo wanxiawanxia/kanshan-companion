@@ -20,9 +20,9 @@ describe("单页工具状态", () => {
     const items = buildToolItems(workspace);
     expect(items).toHaveLength(3);
     expect(items.map((item) => item.id)).toEqual([
-      "demo-card-1",
-      "demo-card-2",
-      "demo-card-3"
+      "3148165080784057334",
+      "-5950738871937682736",
+      "-3888765329575970659"
     ]);
     for (const item of items) {
       expect(item.view.mode).toBe("snapshot");
@@ -65,8 +65,8 @@ describe("单页工具状态", () => {
     const workspace = await createDemoWorkspace();
     const items = buildToolItems(workspace);
     expect(filterItems(items, "all", [], [])).toHaveLength(3);
-    expect(filterItems(items, "adopted", ["demo-card-2"], [])).toHaveLength(1);
-    expect(filterItems(items, "practiced", [], ["demo-card-3"])).toHaveLength(1);
+    expect(filterItems(items, "adopted", [items[1]!.id], [])).toHaveLength(1);
+    expect(filterItems(items, "practiced", [], [items[2]!.id])).toHaveLength(1);
     expect(filterItems(items, "adopted", [], [])).toHaveLength(0);
   });
 

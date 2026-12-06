@@ -29,6 +29,24 @@ function snapshotRefs(): readonly ZhihuAnswerRef[] {
     .filter((ref): ref is ZhihuAnswerRef => ref !== null);
 }
 
+export function demoLegacyCardIds(): readonly string[] {
+  return snapshotRefs().map((ref) => ref.answerId);
+}
+
+export type LoadWorkspaceResult =
+  | { readonly ok: true; readonly workspace: DemoWorkspace }
+  | { readonly ok: false };
+
+export async function tryLoadWorkspace(
+  loader: () => Promise<DemoWorkspace> = createDemoWorkspace
+): Promise<LoadWorkspaceResult> {
+  try {
+    return { ok: true, workspace: await loader() };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function createDemoWorkspace(): Promise<DemoWorkspace> {
   const refs = snapshotRefs();
   const source = createZhihuSource({ mode: "snapshot", snapshot: refs });

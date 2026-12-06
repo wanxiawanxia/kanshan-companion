@@ -23,6 +23,7 @@ function record(overrides: Partial<PracticeFeedback> = {}): PracticeFeedback {
     environment: "Blender 4.3",
     cost: "约 2 分钟",
     submittedAt: "2026-12-04T00:00:00.000Z",
+    verification: "USER_ATTESTED",
     ...overrides
   };
 }

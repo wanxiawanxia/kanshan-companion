@@ -16,6 +16,8 @@ interface SettingsDrawerProps {
   readonly model: ModelConfigView | null;
   readonly version: string;
   readonly memory: MemoryView;
+  readonly legacyDraft: string | null;
+  readonly onDiscardLegacyDraft: () => void;
   readonly onClose: () => void;
   readonly onModelChange: (config: ModelConfigView) => void;
   readonly onClearData: () => void;
@@ -30,6 +32,8 @@ export function SettingsDrawer({
   model,
   version,
   memory,
+  legacyDraft,
+  onDiscardLegacyDraft,
   onClose,
   onModelChange,
   onClearData
@@ -41,6 +45,8 @@ export function SettingsDrawer({
   const [tested, setTested] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [legacyNotice, setLegacyNotice] = useState<string | null>(null);
+  const [confirmLegacyDelete, setConfirmLegacyDelete] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
@@ -107,6 +113,19 @@ export function SettingsDrawer({
       setError(errorText(codeOf(caught)));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const copyLegacyDraft = async () => {
+    if (legacyDraft === null || !navigator.clipboard) {
+      setLegacyNotice("当前环境不支持复制");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(legacyDraft);
+      setLegacyNotice("旧草稿已复制");
+    } catch {
+      setLegacyNotice("复制失败，可手动选择文本复制");
     }
   };
 
@@ -263,6 +282,68 @@ export function SettingsDrawer({
               清空本机状态
             </button>
           )}
+
+          {legacyDraft !== null ? (
+            <div className="tool-feedback tool-legacy-draft">
+              <div className="tool-draft-head">
+                <strong>未关联经验的旧草稿</strong>
+              </div>
+              <p className="tool-note">
+                旧版没有记录这份草稿属于哪条经验，因此未自动绑定。你可以查看或复制后自行归档。
+              </p>
+              <textarea
+                value={legacyDraft}
+                readOnly
+                aria-label="未关联经验的旧草稿"
+              />
+              <div className="tool-drawer-actions">
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() => void copyLegacyDraft()}
+                >
+                  复制旧草稿
+                </button>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() => setConfirmLegacyDelete(true)}
+                >
+                  删除旧草稿
+                </button>
+              </div>
+              {confirmLegacyDelete ? (
+                <div className="tool-confirm" role="alertdialog" aria-label="确认删除旧草稿">
+                  <p>删除后无法恢复。建议先复制留存。</p>
+                  <div className="tool-drawer-actions">
+                    <button
+                      type="button"
+                      className="tool-btn danger"
+                      onClick={() => {
+                        onDiscardLegacyDraft();
+                        setConfirmLegacyDelete(false);
+                        setLegacyNotice("旧草稿已删除");
+                      }}
+                    >
+                      确认删除
+                    </button>
+                    <button
+                      type="button"
+                      className="tool-btn"
+                      onClick={() => setConfirmLegacyDelete(false)}
+                    >
+                      取消
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              {legacyNotice ? (
+                <p className="tool-note" role="status">
+                  {legacyNotice}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </section>
 
         <section className="tool-drawer-section">
