@@ -361,19 +361,65 @@ try {
 
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.waitForSelector(".tool-drawer");
-  const drawerText = await page.locator(".tool-drawer").innerText();
+  assert((await page.locator(".tool-drawer-nav button").count()) === 6, "设置六个分组");
+  assert((await activeLabel(page)) === "关闭设置", "抽屉打开时焦点落在关闭按钮");
+
+  const modelText = await page.locator(".tool-drawer").innerText();
+  assert(modelText.includes("模型") && modelText.includes("服务地址"), "模型分组可见");
   assert(
-    drawerText.includes("模型") &&
-      drawerText.includes("数据") &&
-      drawerText.includes("关于") &&
-      drawerText.includes("知乎数据"),
-    "设置抽屉含模型、数据、关于与知乎区"
+    (await page.locator('.tool-drawer input[type="password"]').count()) === 1,
+    "模型 Key 为只写密码框"
+  );
+  assert(!modelText.includes("鉴权连通"), "未验证时不显示鉴权连通");
+
+  const occlusion = await page.evaluate(() => {
+    const targets = ["保存", "清除 Key", "测试"];
+    const covered = [];
+    for (const label of targets) {
+      const button = [...document.querySelectorAll(".tool-drawer button")].find(
+        (node) => node.textContent?.trim() === label
+      );
+      if (!button) {
+        covered.push(`${label}:缺失`);
+        continue;
+      }
+      button.scrollIntoView({ block: "center" });
+      const box = button.getBoundingClientRect();
+      const top = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2
+      );
+      if (!top || !(top === button || button.contains(top))) {
+        covered.push(`${label}:${top?.tagName ?? "null"}.${top?.className ?? ""}`);
+      }
+    }
+    return covered;
+  });
+  assert(occlusion.length === 0, `模型区控件不被遮挡（${occlusion.join(" / ") || "无"}）`);
+
+  const disabledPrimary = await page
+    .locator(".tool-drawer .tool-btn.primary:disabled")
+    .evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { background: style.backgroundColor, opacity: style.opacity };
+    });
+  assert(
+    disabledPrimary.opacity === "1" && disabledPrimary.background !== "rgb(31, 111, 235)",
+    "禁用主按钮不再呈强调色"
+  );
+
+  await page.getByRole("tab", { name: "知乎", exact: true }).click();
+  await page.waitForSelector(".zhihu-section");
+  assert(
+    (await page.locator(".zhihu-section").innerText()).includes("知乎数据"),
+    "知乎分组可见"
   );
   assert(
-    (await page.locator('.tool-drawer input[type="password"]').count()) === 2,
-    "模型 Key 与知乎密钥均为只写密码框"
+    (await page.locator('.tool-drawer input[type="password"]').count()) === 1,
+    "知乎密钥为只写密码框"
   );
-  assert(!drawerText.includes("鉴权连通"), "未验证时不显示鉴权连通");
+
+  await page.getByRole("tab", { name: "MCP", exact: true }).click();
   await page.waitForFunction(() =>
     document.querySelector(".mcp-section")?.textContent?.includes("MCP 暂不可用")
   );
@@ -381,8 +427,8 @@ try {
     (await page.locator(".mcp-section").count()) === 1,
     "MCP 设置区在预览环境如实降级"
   );
-  assert((await activeLabel(page)) === "关闭设置", "抽屉打开时焦点落在关闭按钮");
 
+  await page.getByRole("tab", { name: "记忆", exact: true }).click();
   const memoryText = await page.locator(".tool-drawer").innerText();
   assert(memoryText.includes("记忆"), "设置抽屉含记忆区");
   assert(
@@ -434,42 +480,8 @@ try {
     "未配置模型时不显示依据条"
   );
 
-  const occlusion = await page.evaluate(() => {
-    const targets = ["保存", "清除 Key", "测试", "清空本机状态"];
-    const covered = [];
-    for (const label of targets) {
-      const button = [...document.querySelectorAll(".tool-drawer button")].find(
-        (node) => node.textContent?.trim() === label
-      );
-      if (!button) {
-        covered.push(`${label}:缺失`);
-        continue;
-      }
-      button.scrollIntoView({ block: "center" });
-      const box = button.getBoundingClientRect();
-      const top = document.elementFromPoint(
-        box.left + box.width / 2,
-        box.top + box.height / 2
-      );
-      if (!top || !(top === button || button.contains(top))) {
-        covered.push(`${label}:${top?.tagName ?? "null"}.${top?.className ?? ""}`);
-      }
-    }
-    return covered;
-  });
-  assert(occlusion.length === 0, `设置抽屉控件不被其他区遮挡（${occlusion.join(" / ") || "无"}）`);
-
-  const disabledPrimary = await page
-    .locator(".tool-drawer .tool-btn.primary:disabled")
-    .evaluate((node) => {
-      const style = getComputedStyle(node);
-      return { background: style.backgroundColor, opacity: style.opacity };
-    });
-  assert(
-    disabledPrimary.opacity === "1" && disabledPrimary.background !== "rgb(31, 111, 235)",
-    "禁用主按钮不再呈强调色"
-  );
-
+  await page.getByRole("tab", { name: "数据", exact: true }).click();
+  await page.waitForSelector(".tool-drawer .tool-drawer-section");
   await page.getByRole("button", { name: "清空本机状态", exact: true }).click();
   const confirmText = await page.locator(".tool-confirm").innerText();
   assert(
@@ -486,6 +498,12 @@ try {
   );
   await page.getByRole("button", { name: "取消", exact: true }).click();
   assert((await page.locator(".tool-confirm").count()) === 0, "取消后回到普通入口");
+
+  await page.getByRole("tab", { name: "关于", exact: true }).click();
+  assert(
+    (await page.locator(".tool-drawer").innerText()).includes("v0.3.3"),
+    "关于分组显示当前版本"
+  );
 
   await page.keyboard.press("Escape");
   assert((await page.locator(".tool-drawer").count()) === 0, "Esc 关闭抽屉");
@@ -529,6 +547,7 @@ try {
   );
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.waitForSelector(".tool-drawer");
+  await page.getByRole("tab", { name: "记忆", exact: true }).click();
   const restoredMemory = await page.locator(".tool-drawer").innerText();
   assert(restoredMemory.includes("已确认 1 条"), "重启后恢复已确认记忆");
   assert(restoredMemory.includes("待确认 0 条"), "重启后不恢复待确认候选");
@@ -545,6 +564,8 @@ try {
   await page.reload();
   await page.waitForSelector(".tool-ask");
   await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.waitForSelector(".tool-drawer");
+  await page.getByRole("tab", { name: "数据", exact: true }).click();
   const legacyDraft = page.getByLabel("未关联经验的旧草稿");
   assert((await legacyDraft.count()) === 1, "设置区显示未关联旧草稿");
   assert((await legacyDraft.inputValue()).includes("请自行归档"), "旧草稿内容完整保留");

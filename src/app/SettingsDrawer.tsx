@@ -31,6 +31,17 @@ function codeOf(error: unknown): string {
   return error instanceof ChatApiError ? error.code : "UNKNOWN";
 }
 
+const SETTINGS_TABS = [
+  { id: "model", label: "模型" },
+  { id: "zhihu", label: "知乎" },
+  { id: "mcp", label: "MCP" },
+  { id: "memory", label: "记忆" },
+  { id: "data", label: "数据" },
+  { id: "about", label: "关于" }
+] as const;
+
+type SettingsTab = (typeof SETTINGS_TABS)[number]["id"];
+
 export function SettingsDrawer({
   open,
   model,
@@ -55,6 +66,7 @@ export function SettingsDrawer({
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmChatClear, setConfirmChatClear] = useState(false);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
+  const [tab, setTab] = useState<SettingsTab>("model");
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -188,6 +200,22 @@ export function SettingsDrawer({
           </button>
         </header>
 
+        <nav className="tool-drawer-nav" role="tablist" aria-label="设置分类">
+          {SETTINGS_TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={tab === item.id ? "on" : undefined}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        {tab === "model" ? (
         <section className="tool-drawer-section">
           <h3>模型</h3>
           <div className="tool-actions" aria-label="模型预设">
@@ -287,11 +315,13 @@ export function SettingsDrawer({
             </p>
           ) : null}
         </section>
+        ) : null}
 
-        <MemorySection memory={memory} />
-        <McpSection />
-        <ZhihuSection />
+        {tab === "memory" ? <MemorySection memory={memory} /> : null}
+        {tab === "mcp" ? <McpSection /> : null}
+        {tab === "zhihu" ? <ZhihuSection /> : null}
 
+        {tab === "data" ? (
         <section className="tool-drawer-section">
           <h3>数据</h3>
           {confirmChatClear ? (
@@ -427,11 +457,15 @@ export function SettingsDrawer({
             </div>
           ) : null}
         </section>
+        ) : null}
 
-        <section className="tool-drawer-section">
-          <h3>关于</h3>
-          <p className="tool-note">{version}</p>
-        </section>
+        {tab === "about" ? (
+          <section className="tool-drawer-section">
+            <h3>关于</h3>
+            <p className="tool-note">{version}</p>
+            <p className="tool-note">看山·共进 · Windows 桌面数字伙伴</p>
+          </section>
+        ) : null}
       </aside>
     </div>
   );
