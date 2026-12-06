@@ -473,7 +473,11 @@ try {
     (await page.locator(".tool-drawer").innerText()).includes("已确认 2 条"),
     "第二条候选确认后共两条"
   );
-  await page.getByRole("button", { name: "删除", exact: true }).first().click();
+  await page
+    .locator(".tool-drawer")
+    .getByRole("button", { name: "删除", exact: true })
+    .first()
+    .click();
   assert(
     (await page.locator(".tool-drawer").innerText()).includes("已确认 1 条"),
     "删除一条后剩余一条"
@@ -520,7 +524,7 @@ try {
 
   await page.getByRole("tab", { name: "关于", exact: true }).click();
   assert(
-    (await page.locator(".tool-drawer").innerText()).includes("v0.3.3"),
+    (await page.locator(".tool-drawer").innerText()).includes("v0.3.4"),
     "关于分组显示当前版本"
   );
 
@@ -561,8 +565,23 @@ try {
   );
   await page.getByRole("tab", { name: "反馈文本" }).click();
   assert(
+    (await page.getByLabel("反馈文本").count()) === 1,
+    "重启后恢复自动保存的反馈文本"
+  );
+  const restoredFeedback = await page.getByLabel("反馈文本").inputValue();
+  assert(restoredFeedback.includes("做法："), "重启后反馈文本内容完整");
+  assert(
+    (await page.locator(".return-records").innerText()).includes("反馈文本"),
+    "重启后回流记录可查询"
+  );
+  await page
+    .locator(".return-records-list li")
+    .filter({ hasText: "反馈文本" })
+    .getByRole("button", { name: "删除", exact: true })
+    .click();
+  assert(
     (await page.getByLabel("反馈文本").count()) === 0,
-    "重启后不恢复反馈文本"
+    "删除反馈记录后编辑区清空"
   );
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.waitForSelector(".tool-drawer");

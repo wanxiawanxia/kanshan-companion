@@ -6,7 +6,7 @@ import {
   type PracticeFeedback,
   type PracticeResult
 } from "../experience/feedback";
-import { setCardDraft } from "./drafts";
+import { removeCardDraft, setCardDraft } from "./drafts";
 import { buildToolItems, type ToolItem } from "./toolState";
 import {
   createDemoWorkspace,
@@ -21,9 +21,12 @@ import {
   WORKSPACE_STORAGE_KEY,
   browserWorkspaceStorage,
   loadWorkspaceState,
+  removeFeedbackRecord,
   saveWorkspaceState,
   updateWorkspaceState,
+  upsertFeedbackRecord,
   type RoundtableSnapshot,
+  type SavedFeedbackRecord,
   type WorkspacePatch
 } from "./workspaceStorage";
 
@@ -47,6 +50,7 @@ export interface WorkspaceView {
   readonly practiced: readonly string[];
   readonly feedback: FeedbackSnapshot;
   readonly drafts: Readonly<Record<string, string>>;
+  readonly feedbacks: readonly SavedFeedbackRecord[];
   readonly legacyDraft: string | null;
   readonly roundtables: RoundtableSnapshot;
   readonly persistFailed: boolean;
@@ -61,6 +65,14 @@ export interface WorkspaceView {
   readonly listPractice: (cardId: string) => readonly PracticeFeedback[];
   readonly deletePractice: (feedbackId: string) => boolean;
   readonly setDraft: (cardId: string, value: string) => void;
+  readonly clearDraft: (cardId: string) => void;
+  readonly saveFeedback: (input: {
+    readonly id: string;
+    readonly cardId: string;
+    readonly cardTitle: string;
+    readonly text: string;
+  }) => SavedFeedbackRecord;
+  readonly deleteFeedback: (id: string) => void;
   readonly confirmTable: (tableId: string) => boolean;
   readonly toggleFavorite: (tableId: string) => boolean;
   readonly enableTableCapabilities: (
@@ -93,6 +105,9 @@ export function useWorkspaceState(): WorkspaceView {
   const [adopted, setAdopted] = useState<readonly string[]>(saved.adopted);
   const [feedback, setFeedback] = useState<FeedbackSnapshot>(saved.feedback);
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>(saved.drafts);
+  const [feedbacks, setFeedbacks] = useState<readonly SavedFeedbackRecord[]>(
+    saved.feedbacks
+  );
   const [legacyDraft, setLegacyDraft] = useState<string | null>(saved.legacyDraft);
   const [roundtables, setRoundtables] = useState<RoundtableSnapshot>(
     saved.roundtables
@@ -236,6 +251,49 @@ export function useWorkspaceState(): WorkspaceView {
     [persist]
   );
 
+  const clearDraft = useCallback(
+    (cardId: string) => {
+      setDrafts((current) => {
+        const next = removeCardDraft(current, cardId);
+        persist({ drafts: next });
+        return next;
+      });
+    },
+    [persist]
+  );
+
+  const saveFeedback = useCallback(
+    (input: {
+      readonly id: string;
+      readonly cardId: string;
+      readonly cardTitle: string;
+      readonly text: string;
+    }): SavedFeedbackRecord => {
+      const record: SavedFeedbackRecord = {
+        ...input,
+        updatedAt: new Date().toISOString()
+      };
+      setFeedbacks((current) => {
+        const next = upsertFeedbackRecord(current, record);
+        persist({ feedbacks: next });
+        return next;
+      });
+      return record;
+    },
+    [persist]
+  );
+
+  const deleteFeedback = useCallback(
+    (id: string) => {
+      setFeedbacks((current) => {
+        const next = removeFeedbackRecord(current, id);
+        persist({ feedbacks: next });
+        return next;
+      });
+    },
+    [persist]
+  );
+
   const confirmTable = useCallback(
     (tableId: string): boolean => {
       if (!workspace || !workspace.store.confirm(tableId)) return false;
@@ -340,6 +398,7 @@ export function useWorkspaceState(): WorkspaceView {
     practiced,
     feedback,
     drafts,
+    feedbacks,
     legacyDraft,
     roundtables,
     persistFailed,
@@ -353,6 +412,9 @@ export function useWorkspaceState(): WorkspaceView {
     listPractice,
     deletePractice,
     setDraft,
+    clearDraft,
+    saveFeedback,
+    deleteFeedback,
     confirmTable,
     toggleFavorite,
     enableTableCapabilities,

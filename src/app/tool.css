@@ -482,6 +482,78 @@ html {
 .practice-form-card,
 .practice-context,
 .return-card,
+.return-records {
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  background: var(--surface);
+  padding: 16px;
+  display: grid;
+  gap: var(--s2);
+}
+
+.return-records-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.return-records-search {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.return-records-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.return-records-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+}
+
+.return-record-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.return-record-main strong {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.return-record-main span {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .return-source,
 .return-note {
   border: 1px solid var(--line);

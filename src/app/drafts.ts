@@ -14,3 +14,9 @@ export function setCardDraft(
   }
   return { ...drafts, [cardId]: value };
 }
+
+export function removeCardDraft(drafts: DraftMap, cardId: string): Record<string, string> {
+  const next = { ...drafts };
+  delete next[cardId];
+  return next;
+}

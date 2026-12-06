@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import helloUrl from "../shell/assets/kanshan/static/hello.png";
 import { createAnswerDraft, toMarkdown } from "../experience/draft";
@@ -12,27 +12,83 @@ import {
   timeLabel,
   type ToolItem
 } from "./toolState";
+import { filterFeedbackRecords, type SavedFeedbackRecord } from "./workspaceStorage";
 
 interface ReturnPageProps {
   readonly item: ToolItem | null;
   readonly practiceRecords: readonly PracticeFeedback[];
   readonly draft: string | null;
+  readonly feedbacks: readonly SavedFeedbackRecord[];
   readonly onDraftChange: (value: string) => void;
+  readonly onClearDraft: () => void;
+  readonly onSaveFeedback: (input: {
+    readonly id: string;
+    readonly cardId: string;
+    readonly cardTitle: string;
+    readonly text: string;
+  }) => SavedFeedbackRecord;
+  readonly onDeleteFeedback: (id: string) => void;
   readonly onGoPractice: () => void;
 }
 
 type ReturnTab = "feedback" | "draft";
 
+function clockLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "时间未知";
+  return date.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
 export function ReturnPage({
   item,
   practiceRecords,
   draft,
+  feedbacks,
   onDraftChange,
+  onClearDraft,
+  onSaveFeedback,
+  onDeleteFeedback,
   onGoPractice
 }: ReturnPageProps) {
   const [tab, setTab] = useState<ReturnTab>("feedback");
-  const [feedbackText, setFeedbackText] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{
+    readonly itemId: string;
+    readonly id: string;
+    readonly text: string;
+  } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [confirmDraftClear, setConfirmDraftClear] = useState(false);
+  const saveTimer = useRef<number | null>(null);
+
+  const itemId = item?.id ?? null;
+  const latestRecord =
+    itemId === null
+      ? null
+      : [...feedbacks]
+          .filter((entry) => entry.cardId === itemId)
+          .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0] ??
+        null;
+  // 当前编辑内容优先；没有编辑时回显该经验最近一次自动保存的反馈文本。
+  const activeFeedback =
+    editing !== null && editing.itemId === itemId
+      ? editing
+      : latestRecord !== null && itemId !== null
+        ? { itemId, id: latestRecord.id, text: latestRecord.text }
+        : null;
+  const feedbackText = activeFeedback?.text ?? null;
+  const currentFeedbackId = activeFeedback?.id ?? null;
+
+  useEffect(() => {
+    return () => {
+      if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    };
+  }, []);
 
   if (!item) {
     return (
@@ -46,6 +102,36 @@ export function ReturnPage({
   }
 
   const latest = practiceRecords[0];
+  const cardFeedbacks = feedbacks
+    .filter((record) => record.cardId === item.id)
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  const visibleFeedbacks = filterFeedbackRecords(cardFeedbacks, query);
+  const currentRecord =
+    feedbacks.find((record) => record.id === currentFeedbackId) ?? null;
+  const draftMatches =
+    draft !== null && draft.length > 0
+      ? query.trim().length === 0 ||
+        draft.toLowerCase().includes(query.trim().toLowerCase())
+      : false;
+  const recordCount = cardFeedbacks.length + (draft ? 1 : 0);
+
+  const persistFeedback = (text: string, id: string) => {
+    return onSaveFeedback({
+      id,
+      cardId: item.id,
+      cardTitle: itemTitle(item),
+      text
+    });
+  };
+
+  const scheduleSave = (text: string) => {
+    const id = currentFeedbackId ?? `${item.id}:draft`;
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      persistFeedback(text, id);
+    }, 400);
+  };
+
   const generateFeedback = () => {
     if (!latest) {
       setNotice("先记录一次实践");
@@ -56,8 +142,10 @@ export function ReturnPage({
       setNotice("缺少原文链接，无法生成反馈文本");
       return;
     }
-    setFeedbackText(text);
-    setNotice("反馈文本已生成，可修改后复制");
+    const id = `${item.id}:${latest.feedbackId}`;
+    setEditing({ itemId: item.id, id, text });
+    persistFeedback(text, id);
+    setNotice("反馈文本已生成并自动保存到本机，可修改后复制");
   };
 
   const generateDraft = () => {
@@ -93,10 +181,30 @@ export function ReturnPage({
       });
       onDraftChange(toMarkdown(answer));
       setTab("draft");
-      setNotice("回答草稿已生成，请核对后发布");
+      setNotice("回答草稿已生成并自动保存到本机，请核对后发布");
     } catch {
       setNotice("草稿生成失败");
     }
+  };
+
+  const loadFeedback = (record: SavedFeedbackRecord) => {
+    setEditing({ itemId: item.id, id: record.id, text: record.text });
+    setTab("feedback");
+    setNotice("已载入历史反馈文本，可继续修改");
+  };
+
+  const deleteFeedbackRecord = (record: SavedFeedbackRecord) => {
+    onDeleteFeedback(record.id);
+    if (currentFeedbackId === record.id) {
+      setEditing(null);
+    }
+    setNotice("反馈文本记录已删除");
+  };
+
+  const deleteDraft = () => {
+    onClearDraft();
+    setConfirmDraftClear(false);
+    setNotice("回答草稿已删除");
   };
 
   const copy = () => {
@@ -169,7 +277,14 @@ export function ReturnPage({
                   className="return-text"
                   value={feedbackText}
                   aria-label="反馈文本"
-                  onChange={(event) => setFeedbackText(event.target.value)}
+                  onChange={(event) => {
+                    setEditing({
+                      itemId: item.id,
+                      id: currentFeedbackId ?? `${item.id}:draft`,
+                      text: event.target.value
+                    });
+                    scheduleSave(event.target.value);
+                  }}
                 />
               ) : (
                 <div className="return-empty">
@@ -201,7 +316,39 @@ export function ReturnPage({
           )}
 
           <div className="return-actions">
-            <span className="return-hint">发布前请再核对版本和原文链接</span>
+            <span className="return-hint">
+              {tab === "feedback"
+                ? currentRecord
+                  ? `已自动保存到本机 · ${clockLabel(currentRecord.updatedAt)}`
+                  : "反馈文本会自动保存在本机"
+                : draft
+                  ? "已自动保存到本机"
+                  : "草稿输入后自动保存"}
+            </span>
+            {tab === "draft" && draft ? (
+              confirmDraftClear ? (
+                <>
+                  <button type="button" className="tool-btn danger" onClick={deleteDraft}>
+                    确认删除草稿
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    onClick={() => setConfirmDraftClear(false)}
+                  >
+                    取消
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() => setConfirmDraftClear(true)}
+                >
+                  删除草稿
+                </button>
+              )
+            ) : null}
             <button type="button" className="tool-btn" onClick={copy}>
               复制文本
             </button>
@@ -230,8 +377,67 @@ export function ReturnPage({
               </span>
             ) : null}
           </div>
+
+          <div className="return-records">
+            <div className="return-records-head">
+              <span className="context-kicker">回流记录</span>
+              <span className="tool-chip">{recordCount} 条</span>
+            </div>
+            <input
+              className="return-records-search"
+              type="search"
+              value={query}
+              aria-label="搜索回流记录"
+              placeholder="搜索记录内容"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <ul className="return-records-list">
+              {draftMatches ? (
+                <li>
+                  <button
+                    type="button"
+                    className="return-record-main"
+                    onClick={() => setTab("draft")}
+                  >
+                    <strong>回答草稿</strong>
+                    <span>{draft?.slice(0, 50)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-btn link"
+                    onClick={() => setConfirmDraftClear(true)}
+                  >
+                    删除
+                  </button>
+                </li>
+              ) : null}
+              {visibleFeedbacks.map((record) => (
+                <li key={record.id}>
+                  <button
+                    type="button"
+                    className="return-record-main"
+                    onClick={() => loadFeedback(record)}
+                  >
+                    <strong>反馈文本 · {clockLabel(record.updatedAt)}</strong>
+                    <span>{record.text.slice(0, 50)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-btn link"
+                    onClick={() => deleteFeedbackRecord(record)}
+                  >
+                    删除
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {recordCount === 0 || (visibleFeedbacks.length === 0 && !draftMatches) ? (
+              <p className="tool-note">没有匹配的记录</p>
+            ) : null}
+          </div>
+
           <div className="return-note">
-            系统不自动评论、不自动私信、不自动发布。反馈文本不长期保存，关闭后需重新生成。
+            反馈文本与回答草稿自动保存在本机，可查询和删除；系统不自动评论、不自动私信、不自动发布。
           </div>
         </aside>
       </div>

@@ -36,11 +36,21 @@ export interface RoundtableSnapshot {
   readonly grants: Readonly<Record<string, readonly string[]>>;
 }
 
+/** 本机保存的反馈文本记录：按「经验 + 实践记录」生成，可查询与删除。 */
+export interface SavedFeedbackRecord {
+  readonly id: string;
+  readonly cardId: string;
+  readonly cardTitle: string;
+  readonly text: string;
+  readonly updatedAt: string;
+}
+
 export interface StoredWorkspaceState {
-  readonly version: 5;
+  readonly version: 6;
   readonly adopted: readonly string[];
   readonly feedback: FeedbackSnapshot;
   readonly drafts: Readonly<Record<string, string>>;
+  readonly feedbacks: readonly SavedFeedbackRecord[];
   readonly legacyDraft: string | null;
   readonly memory: MemorySnapshot;
   readonly onboarding: OnboardingSnapshot;
@@ -53,6 +63,7 @@ export type WorkspacePatch = Partial<
     | "adopted"
     | "feedback"
     | "drafts"
+    | "feedbacks"
     | "legacyDraft"
     | "memory"
     | "onboarding"
@@ -61,15 +72,42 @@ export type WorkspacePatch = Partial<
 >;
 
 export const DEFAULT_WORKSPACE_STATE: StoredWorkspaceState = {
-  version: 5,
+  version: 6,
   adopted: [],
   feedback: { version: 2, records: [] },
   drafts: {},
+  feedbacks: [],
   legacyDraft: null,
   memory: EMPTY_MEMORY,
   onboarding: EMPTY_ONBOARDING,
   roundtables: EMPTY_ROUNDTABLES
 };
+
+/** 同一 id（经验+实践）覆盖写入，新的排在前面。 */
+export function upsertFeedbackRecord(
+  records: readonly SavedFeedbackRecord[],
+  record: SavedFeedbackRecord
+): SavedFeedbackRecord[] {
+  return [record, ...records.filter((item) => item.id !== record.id)];
+}
+
+export function removeFeedbackRecord(
+  records: readonly SavedFeedbackRecord[],
+  id: string
+): SavedFeedbackRecord[] {
+  return records.filter((record) => record.id !== id);
+}
+
+export function filterFeedbackRecords(
+  records: readonly SavedFeedbackRecord[],
+  query: string
+): SavedFeedbackRecord[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...records];
+  return records.filter((record) =>
+    `${record.cardTitle} ${record.text}`.toLowerCase().includes(needle)
+  );
+}
 
 export interface LoadWorkspaceOptions {
   /** 当前快照的来源标识，用于迁移旧版 demo-card-N 位置标识。 */
@@ -89,6 +127,22 @@ function parseDrafts(value: unknown): Record<string, string> {
     }
   }
   return drafts;
+}
+
+function parseFeedbacks(value: unknown): SavedFeedbackRecord[] {
+  if (!Array.isArray(value)) return [];
+  const records: SavedFeedbackRecord[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const { id, cardId, cardTitle, text, updatedAt } = item;
+    if (typeof id !== "string" || id.length === 0) continue;
+    if (typeof cardId !== "string" || cardId.length === 0) continue;
+    if (typeof cardTitle !== "string" || typeof text !== "string") continue;
+    if (text.length === 0) continue;
+    if (typeof updatedAt !== "string" || updatedAt.length === 0) continue;
+    records.push({ id, cardId, cardTitle, text, updatedAt });
+  }
+  return records;
 }
 
 function migrateFactKey(factKey: string, ids: ReadonlyMap<string, string>): string {
@@ -148,11 +202,16 @@ function migrateCardIds(
   for (const [cardId, draft] of Object.entries(state.drafts)) {
     drafts[migrateId(cardId)] = draft;
   }
+  const feedbacks = state.feedbacks.map((record) => ({
+    ...record,
+    cardId: migrateId(record.cardId)
+  }));
   return {
     ...state,
     adopted,
     feedback: { ...state.feedback, records },
     drafts,
+    feedbacks,
     memory: migrateMemory(state.memory, ids)
   };
 }
@@ -191,7 +250,8 @@ function parseState(
       value.version !== 2 &&
       value.version !== 3 &&
       value.version !== 4 &&
-      value.version !== 5)
+      value.version !== 5 &&
+      value.version !== 6)
   ) {
     return null;
   }
@@ -205,9 +265,13 @@ function parseState(
   }
 
   const drafts =
-    value.version === 4 || value.version === 5 ? parseDrafts(value.drafts) : {};
+    value.version === 4 || value.version === 5 || value.version === 6
+      ? parseDrafts(value.drafts)
+      : {};
   const rawLegacyDraft =
-    value.version === 4 || value.version === 5 ? value.legacyDraft : value.draft;
+    value.version === 4 || value.version === 5 || value.version === 6
+      ? value.legacyDraft
+      : value.draft;
   const legacyDraft =
     rawLegacyDraft === null || rawLegacyDraft === undefined
       ? null
@@ -215,7 +279,7 @@ function parseState(
         ? rawLegacyDraft
         : null;
   if (
-    (value.version === 4 || value.version === 5) &&
+    (value.version === 4 || value.version === 5 || value.version === 6) &&
     value.legacyDraft !== null &&
     typeof value.legacyDraft !== "string"
   ) {
@@ -223,10 +287,11 @@ function parseState(
   }
 
   const state: StoredWorkspaceState = {
-    version: 5,
+    version: 6,
     adopted: adopted as string[],
     feedback,
     drafts,
+    feedbacks: value.version === 6 ? parseFeedbacks(value.feedbacks) : [],
     legacyDraft,
     memory: parseMemorySnapshot(value.memory) ?? EMPTY_MEMORY,
     onboarding: parseOnboardingSnapshot(value.onboarding) ?? EMPTY_ONBOARDING,

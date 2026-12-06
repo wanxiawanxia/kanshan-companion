@@ -2,7 +2,7 @@ import demoSnapshot from "../data/demo-snapshot.json";
 import { createZhihuSource, type ZhihuSource } from "../adapters/zhihu";
 import { toZhihuAnswerRef, type RawZhihuItem } from "../adapters/zhihu/raw";
 import type { ZhihuAnswerRef } from "../adapters/zhihu/mapping";
-import { searchZhihu } from "../zhihu/api";
+import { searchZhihu, type ZhihuItem } from "../zhihu/api";
 import { selectZhihuItems } from "../zhihu/select";
 import { buildTable } from "../core/build-table";
 import { listMcpServers, listMcpTools } from "../mcp/api";
@@ -36,6 +36,25 @@ export function demoLegacyCardIds(): readonly string[] {
   return snapshotRefs().map((ref) => ref.answerId);
 }
 
+/**
+ * 实时条目 → 建桌/经验卡原料。时间按 002/design.md 的回答时间映射细则：
+ * 只有一个时间戳（`EditTime`，缺失时已回退 `CreateTime`），缺了就保持缺失，
+ * 由展示层标「时间未知」，不补造时间。
+ */
+export function toRawZhihuItem(item: ZhihuItem, reason: string): RawZhihuItem {
+  const raw: RawZhihuItem = {
+    ContentID: item.contentId,
+    ContentType: item.contentType,
+    Title: item.title,
+    ContentText: item.excerpt,
+    Url: item.url,
+    AuthorName: item.authorName,
+    AuthorBadgeText: item.authorBadge,
+    SelectionReason: reason
+  };
+  return item.editTime > 0 ? { ...raw, EditTime: item.editTime } : raw;
+}
+
 export type LoadWorkspaceResult =
   | { readonly ok: true; readonly workspace: DemoWorkspace }
   | { readonly ok: false };
@@ -56,16 +75,9 @@ export async function createLiveWorkspace(query: string): Promise<DemoWorkspace>
     const runner = {
         searchZhihu: async ({ query: value, limit }: { query: string; limit: number }) => {
             const items = await searchZhihu(value);
-            return selectZhihuItems(items, value, limit).map<RawZhihuItem>(({ item, reason }) => ({
-                ContentID: item.contentId,
-                ContentType: item.contentType,
-                Title: item.title,
-                ContentText: item.excerpt,
-                Url: item.url,
-                AuthorName: item.authorName,
-                AuthorBadgeText: item.authorBadge,
-                SelectionReason: reason
-            }));
+            return selectZhihuItems(items, value, limit).map<RawZhihuItem>(({ item, reason }) =>
+                toRawZhihuItem(item, reason)
+            );
         }
     };
     const source = createZhihuSource({ mode: "live", runner });

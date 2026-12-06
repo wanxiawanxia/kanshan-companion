@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WORKSPACE_STATE,
+  WORKSPACE_STORAGE_KEY,
+  filterFeedbackRecords,
   loadWorkspaceState,
+  removeFeedbackRecord,
   saveWorkspaceState,
   updateWorkspaceState,
+  upsertFeedbackRecord,
+  type SavedFeedbackRecord,
   type WorkspaceStorageLike
 } from "../src/app/workspaceStorage";
 import { createFeedbackStore } from "../src/experience/feedback";
@@ -22,6 +27,67 @@ function memoryStorage(): WorkspaceStorageLike & {
     }
   };
 }
+
+describe("回流记录（反馈文本）", () => {
+  const first: SavedFeedbackRecord = {
+    id: "c1:f1",
+    cardId: "c1",
+    cardTitle: "经验一",
+    text: "做法：换灯光",
+    updatedAt: "2026-12-07T00:00:00.000Z"
+  };
+  const second: SavedFeedbackRecord = {
+    id: "c1:f2",
+    cardId: "c1",
+    cardTitle: "经验二",
+    text: "做法：降低采样",
+    updatedAt: "2026-12-07T01:00:00.000Z"
+  };
+
+  it("同一记录覆盖写入，新的排在最前", () => {
+    let records = upsertFeedbackRecord([], first);
+    records = upsertFeedbackRecord(records, second);
+    expect(records.map((record) => record.id)).toEqual(["c1:f2", "c1:f1"]);
+    records = upsertFeedbackRecord(records, {
+      ...first,
+      text: "做法：更新",
+      updatedAt: "2026-12-07T02:00:00.000Z"
+    });
+    expect(records).toHaveLength(2);
+    expect(records[0]?.text).toBe("做法：更新");
+  });
+
+  it("支持按内容查询与删除", () => {
+    let records = upsertFeedbackRecord(upsertFeedbackRecord([], first), second);
+    expect(filterFeedbackRecords(records, "采样").map((record) => record.id)).toEqual([
+      "c1:f2"
+    ]);
+    expect(filterFeedbackRecords(records, "经验二")).toHaveLength(1);
+    expect(filterFeedbackRecords(records, "")).toHaveLength(2);
+    records = removeFeedbackRecord(records, "c1:f1");
+    expect(records.map((record) => record.id)).toEqual(["c1:f2"]);
+  });
+
+  it("保存后重新加载不丢失", () => {
+    const storage = memoryStorage();
+    saveWorkspaceState(storage, {
+      ...DEFAULT_WORKSPACE_STATE,
+      feedbacks: [first, second]
+    });
+    const loaded = loadWorkspaceState(storage);
+    expect(loaded.feedbacks.map((record) => record.id)).toEqual(["c1:f1", "c1:f2"]);
+  });
+
+  it("旧版本状态迁移后反馈记录为空", () => {
+    const storage = memoryStorage();
+    const legacy = { ...DEFAULT_WORKSPACE_STATE, version: 5 } as Record<string, unknown>;
+    delete legacy.feedbacks;
+    storage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(legacy));
+    const loaded = loadWorkspaceState(storage);
+    expect(loaded.version).toBe(6);
+    expect(loaded.feedbacks).toEqual([]);
+  });
+});
 
 function sampleFeedback() {
   return createFeedbackStore().submit({
@@ -70,10 +136,11 @@ describe("工作台本地存储", () => {
     const feedback = sampleFeedback();
     expect(
       saveWorkspaceState(storage, {
-        version: 5,
+        version: 6,
         adopted: ["demo-card-1"],
         feedback: { version: 2, records: [feedback] },
         drafts: { "demo-card-1": "# 草稿" },
+        feedbacks: [],
         legacyDraft: null,
         memory: sampleMemory(),
         onboarding: sampleOnboarding(),
@@ -113,7 +180,7 @@ describe("工作台本地存储", () => {
       })
     );
     const loaded = loadWorkspaceState(storage);
-    expect(loaded.version).toBe(5);
+    expect(loaded.version).toBe(6);
     expect(loaded.adopted).toEqual([]);
     expect(loaded.feedback.records).toHaveLength(1);
     expect(loaded.legacyDraft).toBe("# 旧草稿");
@@ -130,7 +197,7 @@ describe("工作台本地存储", () => {
     storage.setItem(
       "kanshan.workspace.v1",
       JSON.stringify({
-        version: 6,
+        version: 7,
         adopted: [],
         feedback: { version: 2, records: [] },
         drafts: {},

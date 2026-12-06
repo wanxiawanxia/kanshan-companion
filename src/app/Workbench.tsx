@@ -30,7 +30,7 @@ import { useWorkspaceState } from "./useWorkspaceState";
 import { sampleQuestion } from "./workspace";
 import "./tool.css";
 
-const VERSION = "v0.3.3 · 四页工作台 + 真实知乎 + Blender MCP";
+const VERSION = "v0.3.4 · 四页工作台 + 真实知乎 + 回流记录";
 
 function buildContext(item: ToolItem): string {
   const { view, seat, card } = item;
@@ -306,9 +306,15 @@ export function Workbench() {
           item={selected}
           practiceRecords={selected ? ws.listPractice(selected.id) : []}
           draft={selected ? draftForCard(ws.drafts, selected.id) : null}
+          feedbacks={ws.feedbacks}
           onDraftChange={(value) => {
             if (selected) ws.setDraft(selected.id, value);
           }}
+          onClearDraft={() => {
+            if (selected) ws.clearDraft(selected.id);
+          }}
+          onSaveFeedback={ws.saveFeedback}
+          onDeleteFeedback={ws.deleteFeedback}
           onGoPractice={() => setStage("practice")}
         />
       ) : null}

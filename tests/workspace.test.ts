@@ -1,10 +1,54 @@
 import { describe, expect, it } from "vitest";
+import { toZhihuAnswerRef } from "../src/adapters/zhihu/raw";
+import { buildExperienceCard } from "../src/experience";
+import type { ZhihuItem } from "../src/zhihu/api";
 import {
   buildDemoDetail,
   createDemoWorkspace,
   liveSearchNotice,
-  sampleQuestion
+  sampleQuestion,
+  toRawZhihuItem
 } from "../src/app/workspace";
+
+function liveItem(overrides: Partial<ZhihuItem> = {}): ZhihuItem {
+  return {
+    title: "blender 沿轴复制快捷键",
+    contentType: "Answer",
+    contentId: "123456789",
+    url: "https://www.zhihu.com/question/1/answer/123456789",
+    excerpt: "Shift+D 复制后按 X 沿 X 轴移动",
+    authorName: "祈秋玺",
+    authorBadge: "",
+    voteUpCount: 12,
+    commentCount: 2,
+    authorityLevel: 2,
+    editTime: 1774518966,
+    rankingScore: 0,
+    ...overrides
+  };
+}
+
+describe("实时检索的时间映射", () => {
+  it("把实时条目的时间带进经验卡，只有真缺时间才标时间未知", () => {
+    const raw = toRawZhihuItem(liveItem(), "与问题相关");
+    expect(raw.EditTime).toBe(1774518966);
+    const ref = toZhihuAnswerRef(raw, {
+      fetchedAt: "2026-12-07T00:00:00Z",
+      mode: "live"
+    });
+    expect(ref?.answeredAt).toBe("2026-03");
+    expect(ref && buildExperienceCard(ref).time.value).toBe("2026-03");
+
+    const missing = toRawZhihuItem(liveItem({ editTime: 0 }), "与问题相关");
+    expect(missing.EditTime).toBeUndefined();
+    const missingRef = toZhihuAnswerRef(missing, {
+      fetchedAt: "2026-12-07T00:00:00Z",
+      mode: "live"
+    });
+    expect(missingRef?.answeredAt).toBeNull();
+    expect(missingRef && buildExperienceCard(missingRef).time.label).toBe("时间未知");
+  });
+});
 
 describe("T12 工作台演示数据", () => {
   it("实时检索成功后给出可核对条数的提示", () => {
