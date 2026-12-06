@@ -24,6 +24,7 @@ export interface RawZhihuItem {
   readonly EditTime?: number;
   readonly VoteUpCount?: number;
   readonly CommentInfoList?: readonly unknown[];
+  readonly SelectionReason?: string;
 }
 
 export interface RefContext {
@@ -76,6 +77,10 @@ export function toZhihuAnswerRef(raw: RawZhihuItem, context: RefContext): ZhihuA
     excerpt,
     excerptKind: "located",
     fetchedAt: context.fetchedAt,
-    mode: context.mode
+    mode: context.mode,
+    selectionReason:
+      typeof raw.SelectionReason === "string" && raw.SelectionReason.trim().length > 0
+        ? raw.SelectionReason.trim()
+        : null
   };
 }

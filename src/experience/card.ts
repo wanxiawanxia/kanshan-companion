@@ -60,6 +60,7 @@ export interface ExperienceCardView {
   readonly verifiable: boolean;
   readonly missingFields: ExperienceCardDraft["missingFields"];
   readonly canOpenOriginal: boolean;
+  readonly selectionReason: string | null;
 }
 
 function buildStaleness(draft: ExperienceCardDraft, input: StalenessInput = {}): StalenessHint {
@@ -138,6 +139,7 @@ export function buildExperienceCard(ref: ZhihuAnswerRef, options: CardOptions = 
     canonicalUrl: draft.canonicalUrl,
     verifiable: draft.verifiable,
     missingFields: draft.missingFields,
-    canOpenOriginal: draft.verifiable && draft.canonicalUrl !== null
+    canOpenOriginal: draft.verifiable && draft.canonicalUrl !== null,
+    selectionReason: draft.selectionReason
   };
 }

@@ -18,6 +18,7 @@ export interface ZhihuAnswerRef {
   readonly excerptKind?: ExcerptKind;
   readonly fetchedAt: string;
   readonly mode: SourceMode;
+  readonly selectionReason?: string | null;
 }
 
 export type MissingField = "author" | "answeredAt" | "conditions" | "url" | "excerpt";
@@ -51,6 +52,7 @@ export interface ExperienceCardDraft {
   /** canonicalUrl 为 null 时不可核验，展示层必须降级为概述。 */
   readonly verifiable: boolean;
   readonly missingFields: readonly MissingField[];
+  readonly selectionReason: string | null;
 }
 
 export interface MappingOptions {
@@ -196,6 +198,7 @@ export function toExperienceCard(ref: ZhihuAnswerRef, options: MappingOptions = 
     overviewText,
     canonicalUrl,
     verifiable: canonicalUrl !== null,
-    missingFields
+    missingFields,
+    selectionReason: ref.selectionReason?.trim() || null
   };
 }

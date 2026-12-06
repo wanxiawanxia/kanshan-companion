@@ -203,6 +203,9 @@ export function ExperienceDetail({
       {stalenessLabel(view) ? (
         <p className="tool-note warn">{stalenessLabel(view)}</p>
       ) : null}
+      {view.selectionReason ? (
+        <p className="tool-note">入选理由：{view.selectionReason}</p>
+      ) : null}
 
       {table && table.consensus.length > 0 ? (
         <div className="tool-block">

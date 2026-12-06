@@ -13,6 +13,15 @@ export interface ZhihuItem {
   readonly excerpt: string;
   readonly authorName: string;
   readonly authorBadge: string;
+  readonly voteUpCount: number;
+  readonly commentCount: number;
+  readonly authorityLevel: number;
+  readonly editTime: number;
+  readonly rankingScore: number;
+}
+
+function number(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -68,7 +77,12 @@ export function parseZhihuItems(value: unknown): readonly ZhihuItem[] {
       url,
       excerpt: plainExcerpt(text(item.ContentText)),
       authorName: text(item.AuthorName),
-      authorBadge: text(item.AuthorBadgeText)
+      authorBadge: text(item.AuthorBadgeText),
+      voteUpCount: number(item.VoteUpCount),
+      commentCount: number(item.CommentCount),
+      authorityLevel: number(item.AuthorityLevel),
+      editTime: number(item.EditTime ?? item.CreateTime),
+      rankingScore: number(item.RankingScore)
     });
   }
   return items;

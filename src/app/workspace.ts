@@ -3,6 +3,7 @@ import { createZhihuSource, type ZhihuSource } from "../adapters/zhihu";
 import { toZhihuAnswerRef, type RawZhihuItem } from "../adapters/zhihu/raw";
 import type { ZhihuAnswerRef } from "../adapters/zhihu/mapping";
 import { searchZhihu } from "../zhihu/api";
+import { selectZhihuItems } from "../zhihu/select";
 import { buildTable } from "../core/build-table";
 import type { Roundtable } from "../data/schema";
 import { buildExperienceCard, type ExperienceCardView } from "../experience";
@@ -54,14 +55,15 @@ export async function createLiveWorkspace(query: string): Promise<DemoWorkspace>
     const runner = {
         searchZhihu: async ({ query: value, limit }: { query: string; limit: number }) => {
             const items = await searchZhihu(value);
-            return items.slice(0, limit).map<RawZhihuItem>((item) => ({
+            return selectZhihuItems(items, value, limit).map<RawZhihuItem>(({ item, reason }) => ({
                 ContentID: item.contentId,
                 ContentType: item.contentType,
                 Title: item.title,
                 ContentText: item.excerpt,
                 Url: item.url,
                 AuthorName: item.authorName,
-                AuthorBadgeText: item.authorBadge
+                AuthorBadgeText: item.authorBadge,
+                SelectionReason: reason
             }));
         }
     };
