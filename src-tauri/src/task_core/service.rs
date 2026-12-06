@@ -215,7 +215,10 @@ impl TaskService {
         let task = self.get(task_id)?;
         match task.status {
             TaskStatus::Cancelled | TaskStatus::Cancelling => Ok(task),
-            TaskStatus::Draft | TaskStatus::Preflight | TaskStatus::Queued => {
+            TaskStatus::Draft
+            | TaskStatus::Preflight
+            | TaskStatus::Queued
+            | TaskStatus::WaitingApproval => {
                 self.transition(task_id, TaskStatus::Cancelling, None)?;
                 self.confirm_cancelled(task_id, true)
             }

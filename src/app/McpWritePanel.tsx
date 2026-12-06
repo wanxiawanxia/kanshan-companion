@@ -113,6 +113,7 @@ export function McpWritePanel({ task, plan, onConfirmed }: McpWritePanelProps) {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "写入失败");
       setPreview(null);
+      await onConfirmed();
     } finally {
       setBusy(false);
     }

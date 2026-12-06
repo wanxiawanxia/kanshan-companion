@@ -166,9 +166,11 @@ export function TaskPanel({
       {execution && task && execution.task.taskId === task.taskId ? (
         <div className="tool-task-plan" aria-label="只读执行结果">
           <p className="tool-note">
-            {execution.waitingApproval
-              ? "只读步骤已完成；包含写步骤，等待后续逐次审批，未执行写操作。"
-              : "只读步骤已完成。"}
+            {execution.cancelled
+              ? "只读执行已取消；未执行写操作。"
+              : execution.waitingApproval
+                ? "只读步骤已完成；包含写步骤，等待后续逐次审批，未执行写操作。"
+                : "只读步骤已完成。"}
           </p>
           <ul>
             {execution.results.map((result) => (
