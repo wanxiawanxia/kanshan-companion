@@ -227,9 +227,30 @@ async fn write_runtime_links_ticket_to_task_operation_and_cancel() {
         .confirm_write(&service, &preview.operation_id, args())
         .await
         .unwrap();
-    assert_eq!(output.content_text, "written");
+    assert_eq!(output.output.content_text, "written");
+    assert_eq!(output.before, json!({"value": ""}));
+    assert_eq!(output.after, json!({"value": "x"}));
+    assert!(output.restore_available);
     assert_eq!(
         get_operation(&db, &preview.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::Done
+    );
+
+    let restore_preview = runtime
+        .prepare_restore(&service, &preview.operation_id)
+        .await
+        .unwrap();
+    let restored = runtime
+        .confirm_restore(&service, &restore_preview.operation_id)
+        .await
+        .unwrap();
+    assert_eq!(restored.output.content_text, "written");
+    assert_eq!(
+        get_operation(&db, &preview.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::Undone
+    );
+    assert_eq!(
+        get_operation(&db, &restore_preview.operation_id).unwrap().state,
         crate::task_core::operations::OperationState::Done
     );
 
@@ -258,6 +279,30 @@ async fn write_runtime_links_ticket_to_task_operation_and_cancel() {
     assert_eq!(
         get_operation(&db, &cancelled.operation_id).unwrap().state,
         crate::task_core::operations::OperationState::Failed
+    );
+
+    let hanging = runtime
+        .prepare_write(
+            &service,
+            &task.task_id,
+            &task.attempt_id,
+            "mock",
+            "write_then_hang",
+            empty_args(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        runtime
+            .confirm_write(&service, &hanging.operation_id, empty_args())
+            .await
+            .unwrap_err()
+            .code,
+        "OUTCOME_UNKNOWN"
+    );
+    assert_eq!(
+        get_operation(&db, &hanging.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::OutcomeUnknown
     );
     drop(runtime);
     drop(service);

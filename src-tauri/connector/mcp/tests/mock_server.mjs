@@ -80,7 +80,19 @@ rl.on("line", (line) => {
       return send({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: `${parentSecret}|${configured}` }], isError: false } });
     }
     const text = name === "read_scene" ? "safe <script>alert(1)</script>" : "written";
-    send({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text }], isError: false } });
+    const structuredContent =
+      name === "write_scene"
+        ? {
+            before: { value: "" },
+            after: msg.params?.arguments ?? {},
+            restore: { value: "" }
+          }
+        : undefined;
+    send({
+      jsonrpc: "2.0",
+      id: msg.id,
+      result: { content: [{ type: "text", text }], ...(structuredContent ? { structuredContent } : {}), isError: false }
+    });
   } else {
     error(msg.id ?? null, -32601, "method not found");
   }
