@@ -2,6 +2,9 @@ pub mod commands;
 pub mod db;
 pub mod error;
 pub mod events;
+pub mod operations;
+#[cfg(test)]
+mod operations_tests;
 pub mod repository;
 pub mod service;
 #[cfg(test)]

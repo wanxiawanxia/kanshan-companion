@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tauri::{Manager, WindowEvent};
 
@@ -23,6 +23,18 @@ pub fn run() {
             let service = Arc::new(task_core::TaskService::new(Arc::clone(&db)));
             if let Err(error) = service.recover_after_restart() {
                 tracing::warn!(code = error.code(), "task recovery failed");
+            }
+            let recovery_now = format!(
+                "unix-ms:{:020}",
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|duration| duration.as_millis())
+                    .unwrap_or(0)
+            );
+            if let Err(error) =
+                task_core::operations::recover_executing_operations(&db, &recovery_now)
+            {
+                tracing::warn!(code = error.code(), "operation recovery failed");
             }
             let history = chat::ChatHistory::new(Arc::clone(&db));
             match history.load_session(chat::MAIN_SESSION) {

@@ -85,7 +85,28 @@ CREATE TABLE chat_messages (
 CREATE INDEX idx_chat_messages_session_seq ON chat_messages(session_id, seq);
 "#;
 
-const MIGRATIONS: &[(i64, &str)] = &[(1, INITIAL_SCHEMA), (2, CHAT_HISTORY_SCHEMA)];
+const OPERATION_AUDIT_SCHEMA: &str = r#"
+ALTER TABLE operations ADD COLUMN row_version INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE operation_events (
+    event_id TEXT PRIMARY KEY,
+    operation_id TEXT NOT NULL REFERENCES operations(operation_id),
+    sequence INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    reason_code TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(operation_id, sequence)
+);
+
+CREATE INDEX idx_operation_events_operation
+    ON operation_events(operation_id, sequence);
+"#;
+
+const MIGRATIONS: &[(i64, &str)] = &[
+    (1, INITIAL_SCHEMA),
+    (2, CHAT_HISTORY_SCHEMA),
+    (3, OPERATION_AUDIT_SCHEMA),
+];
 
 pub struct TaskDatabase {
     conn: Mutex<Connection>,
@@ -266,7 +287,7 @@ mod tests {
                     row.get(0)
                 })
                 .unwrap();
-            assert_eq!(version, 2);
+            assert_eq!(version, 3);
             let table_count: i64 = conn
                 .query_row(
                     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' \
@@ -285,6 +306,15 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(chat_tables, 2);
+            let operation_audit_table: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' \
+                     AND name = 'operation_events'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(operation_audit_table, 1);
             let foreign_keys: i64 = conn
                 .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
                 .unwrap();
@@ -310,7 +340,7 @@ mod tests {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(migration_count, 2);
+        assert_eq!(migration_count, 3);
         drop(reopened);
         remove_database(&path);
     }
