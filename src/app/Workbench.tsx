@@ -211,6 +211,7 @@ export function Workbench() {
             onGeneratePlan={(taskId) => void tasks.generatePlan(taskId)}
             execution={tasks.execution}
             onExecuteReadOnly={(taskId) => void tasks.executeReadOnly(taskId)}
+            onRefreshTask={tasks.refresh}
             onCancel={(taskId) => void tasks.cancel(taskId)}
             onRetry={(taskId) => void tasks.retry(taskId)}
           />

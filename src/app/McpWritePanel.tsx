@@ -16,10 +16,12 @@ import type {
   McpWriteOutcome,
   McpWritePreview
 } from "../mcp/protocol";
-import type { TaskView } from "../taskCore/protocol";
+import type { TaskPlan, TaskView } from "../taskCore/protocol";
 
 interface McpWritePanelProps {
   readonly task: TaskView;
+  readonly plan: TaskPlan | null;
+  readonly onConfirmed: () => Promise<void>;
 }
 
 function parseArgs(text: string): Record<string, unknown> | null {
@@ -32,7 +34,7 @@ function parseArgs(text: string): Record<string, unknown> | null {
   }
 }
 
-export function McpWritePanel({ task }: McpWritePanelProps) {
+export function McpWritePanel({ task, plan, onConfirmed }: McpWritePanelProps) {
   const [servers, setServers] = useState<readonly McpServerStatus[]>([]);
   const [serverId, setServerId] = useState<string>("");
   const [tools, setTools] = useState<readonly McpToolView[]>([]);
@@ -86,7 +88,7 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
     setOutcome(null);
     setRestorePreview(null);
     try {
-      setPreview(await prepareMcpWrite(task.taskId, task.attemptId, serverId, toolName, args));
+      setPreview(await prepareMcpWrite(task.taskId, task.attemptId, selectedServerId, selectedTool, args));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "准备写入失败");
     } finally {
@@ -107,6 +109,7 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
       setOutcome(await confirmMcpWrite(preview.operationId, args));
       setLastOperationId(preview.operationId);
       setPreview(null);
+      await onConfirmed();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "写入失败");
       setPreview(null);
@@ -170,16 +173,19 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
     }
   };
 
+  const planStep = plan?.steps.find((item) => item.safety === "write");
+  const selectedServerId = serverId || planStep?.serverId || "";
+  const selectedTool = toolName || planStep?.tool || "";
   const writeTools = tools;
   return (
     <div className="mcp-write" aria-label="MCP 写操作">
       <p className="tool-note">
-        写操作会逐次确认；未确认不会执行，结果未知不会自动重试。
+        写操作绑定当前任务计划；参数由你填写，不从模型计划读取。未确认不会执行，结果未知不会自动重试。
       </p>
       <div className="mcp-write-controls">
         <select
           aria-label="写入服务"
-          value={serverId}
+          value={selectedServerId}
           disabled={busy}
           onChange={(event) => void chooseServer(event.target.value)}
         >
@@ -192,8 +198,8 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
         </select>
         <select
           aria-label="写入工具"
-          value={toolName}
-          disabled={busy || !serverId}
+          value={selectedTool}
+          disabled={busy || !selectedServerId}
           onChange={(event) => {
             setToolName(event.target.value);
             setPreview(null);
@@ -236,7 +242,7 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
         <button
           type="button"
           className="tool-btn"
-          disabled={busy || !serverId || !toolName}
+          disabled={busy || !selectedServerId || !selectedTool}
           onClick={() => void prepare()}
         >
           准备写入
