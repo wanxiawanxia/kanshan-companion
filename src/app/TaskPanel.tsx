@@ -1,4 +1,5 @@
 import { TERMINAL_TASK_STATUSES, type TaskView } from "../taskCore/protocol";
+import { McpWritePanel } from "./McpWritePanel";
 
 const STATUS_LABELS: Record<TaskView["status"], string> = {
   DRAFT: "草稿",
@@ -94,6 +95,9 @@ export function TaskPanel({
           </button>
         ) : null}
       </div>
+      {task && !terminal && task.status !== "CANCELLING" ? (
+        <McpWritePanel task={task} />
+      ) : null}
       {error ? (
         <p className="tool-error" role="alert">
           {error}

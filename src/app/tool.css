@@ -169,6 +169,54 @@
   text-align: left;
 }
 
+.mcp-write {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+
+.mcp-write-controls,
+.mcp-write-actions {
+  display: flex;
+  gap: var(--s2);
+  flex-wrap: wrap;
+}
+
+.mcp-write-controls select {
+  flex: 1;
+  min-width: 0;
+}
+
+.mcp-write-args {
+  display: grid;
+  gap: var(--s1);
+  font-size: 12px;
+}
+
+.mcp-write-args textarea {
+  min-height: 64px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.mcp-write-preview {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2);
+  border: 1px solid var(--warn);
+  border-radius: var(--r1);
+  font-size: 12px;
+}
+
+.mcp-write-result {
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+
 .mcp-list,
 .mcp-tools {
   display: grid;

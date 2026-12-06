@@ -2,9 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 
 import {
   parseMcpServerStatus,
+  parseMcpToolOutput,
   parseMcpToolView,
+  parseMcpWritePreview,
   type McpServerStatus,
-  type McpToolView
+  type McpToolOutput,
+  type McpToolView,
+  type McpWritePreview
 } from "./protocol";
 
 export class McpApiError extends Error {
@@ -38,6 +42,39 @@ export async function enableMcpServer(serverId: string): Promise<void> {
 
 export async function disableMcpServer(serverId: string): Promise<void> {
   await invoke("mcp_disable", { serverId });
+}
+
+export async function prepareMcpWrite(
+  taskId: string,
+  attemptId: string,
+  serverId: string,
+  tool: string,
+  args: Record<string, unknown>
+): Promise<McpWritePreview> {
+  const value = await invoke<unknown>("mcp_prepare_write", {
+    taskId,
+    attemptId,
+    serverId,
+    tool,
+    arguments: args
+  });
+  const parsed = parseMcpWritePreview(value);
+  if (!parsed) throw new McpApiError("INVALID_PREVIEW", "写入预览格式无效");
+  return parsed;
+}
+
+export async function confirmMcpWrite(
+  operationId: string,
+  args: Record<string, unknown>
+): Promise<McpToolOutput> {
+  const value = await invoke<unknown>("mcp_confirm_write", { operationId, arguments: args });
+  const parsed = parseMcpToolOutput(value);
+  if (!parsed) throw new McpApiError("INVALID_OUTPUT", "写入结果格式无效");
+  return parsed;
+}
+
+export async function cancelMcpWrite(operationId: string): Promise<void> {
+  await invoke("mcp_cancel_write", { operationId });
 }
 
 export async function listMcpTools(serverId: string): Promise<readonly McpToolView[]> {

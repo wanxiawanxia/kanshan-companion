@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   parseMcpServerStatus,
   parseMcpToolOutput,
-  parseMcpToolView
+  parseMcpToolView,
+  parseMcpWritePreview
 } from "../src/mcp/protocol";
 
 describe("MCP read-only protocol", () => {
@@ -34,6 +35,20 @@ describe("MCP read-only protocol", () => {
     expect(parseMcpToolView(tool)?.safety).toBe("ReadOnly");
     expect(parseMcpToolView({ ...tool, safety: "Write" })?.safety).toBe("Write");
     expect(parseMcpToolView({ ...tool, safety: "Unknown" })).toBeNull();
+  });
+
+  it("parses write preview and keeps operation identity", () => {
+    const preview = {
+      operationId: "mcp-op-1",
+      serverId: "mock",
+      tool: "write_scene",
+      summary: "write_scene · 1 个参数",
+      impact: "可能破坏现有内容",
+      arguments: [{ name: "value", value_type: "string" }],
+      expiresAtMs: 1000
+    };
+    expect(parseMcpWritePreview(preview)?.operationId).toBe("mcp-op-1");
+    expect(parseMcpWritePreview({ ...preview, arguments: [{}] })).toBeNull();
   });
 
   it("parses tool output as untrusted data", () => {
