@@ -125,7 +125,7 @@ export function TaskPanel({
       </div>
       {task && plan?.taskId === task.taskId ? (
         <div className="tool-task-plan" aria-label="执行计划预览">
-          <p className="tool-note">mock 计划，只用于契约验证，不会执行工具。</p>
+          <p className="tool-note">模型计划预览，不会执行工具；写步骤仍需后续逐次确认。</p>
           <ol>
             {plan.steps.map((step) => (
               <li key={step.stepId}>
