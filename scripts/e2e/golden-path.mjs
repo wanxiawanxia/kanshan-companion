@@ -265,6 +265,17 @@ try {
     "首启兴趣生成待确认记忆提示"
   );
 
+  await page.getByRole("button", { name: "确认圆桌", exact: true }).click();
+  assert(
+    (await page.locator(".tool-detail").innerText()).includes("已确认圆桌"),
+    "确认圆桌后状态更新"
+  );
+  await page.getByRole("button", { name: "收藏", exact: true }).click();
+  assert(
+    (await page.locator(".tool-detail").innerText()).includes("取消收藏"),
+    "收藏后按钮可取消"
+  );
+
   await page.getByRole("button", { name: "采纳", exact: true }).click();
   assert(
     (await page.locator(".tool-detail").innerText()).includes("取消采纳"),
@@ -459,6 +470,14 @@ try {
   assert(
     (await page.locator(".tool-detail").innerText()).includes("取消采纳"),
     "重启后恢复采纳"
+  );
+  assert(
+    (await page.locator(".tool-detail").innerText()).includes("已确认圆桌"),
+    "重启后恢复圆桌确认"
+  );
+  assert(
+    (await page.locator(".tool-detail").innerText()).includes("取消收藏"),
+    "重启后恢复圆桌收藏"
   );
   assert(
     (await page.locator(".tool-detail").innerText()).includes("1 条本地实践"),

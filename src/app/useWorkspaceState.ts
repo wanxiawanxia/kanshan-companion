@@ -21,6 +21,7 @@ import {
   loadWorkspaceState,
   saveWorkspaceState,
   updateWorkspaceState,
+  type RoundtableSnapshot,
   type WorkspacePatch
 } from "./workspaceStorage";
 
@@ -42,11 +43,14 @@ export interface WorkspaceView {
   readonly feedback: FeedbackSnapshot;
   readonly drafts: Readonly<Record<string, string>>;
   readonly legacyDraft: string | null;
+  readonly roundtables: RoundtableSnapshot;
   readonly persistFailed: boolean;
   readonly toggleAdopt: (id: string) => void;
   readonly submitPractice: (input: PracticeInput) => boolean;
   readonly listPractice: (cardId: string) => readonly PracticeFeedback[];
   readonly setDraft: (cardId: string, value: string) => void;
+  readonly confirmTable: (tableId: string) => boolean;
+  readonly toggleFavorite: (tableId: string) => boolean;
   readonly discardLegacyDraft: () => void;
   readonly retryLoad: () => void;
   readonly clearAll: () => void;
@@ -73,6 +77,9 @@ export function useWorkspaceState(): WorkspaceView {
   const [feedback, setFeedback] = useState<FeedbackSnapshot>(saved.feedback);
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>(saved.drafts);
   const [legacyDraft, setLegacyDraft] = useState<string | null>(saved.legacyDraft);
+  const [roundtables, setRoundtables] = useState<RoundtableSnapshot>(
+    saved.roundtables
+  );
   const [persistFailed, setPersistFailed] = useState(false);
 
   useEffect(() => {
@@ -80,6 +87,14 @@ export function useWorkspaceState(): WorkspaceView {
     void tryLoadWorkspace(createDemoWorkspace).then((result) => {
       if (!active) return;
       if (result.ok) {
+        for (const tableId of saved.roundtables.confirmed) {
+          result.workspace.store.confirm(tableId);
+        }
+        for (const tableId of saved.roundtables.favorites) {
+          if (saved.roundtables.confirmed.includes(tableId)) {
+            result.workspace.store.favorite(tableId);
+          }
+        }
         setWorkspace(result.workspace);
       } else {
         setWorkspace(null);
@@ -89,7 +104,7 @@ export function useWorkspaceState(): WorkspaceView {
     return () => {
       active = false;
     };
-  }, [loadAttempt]);
+  }, [loadAttempt, saved.roundtables]);
 
   const retryLoad = useCallback(() => {
     setLoadError(false);
@@ -161,6 +176,45 @@ export function useWorkspaceState(): WorkspaceView {
     [persist]
   );
 
+  const confirmTable = useCallback(
+    (tableId: string): boolean => {
+      if (!workspace || !workspace.store.confirm(tableId)) return false;
+      setRoundtables((current) => {
+        const next = {
+          ...current,
+          confirmed: [...new Set([...current.confirmed, tableId])]
+        };
+        persist({ roundtables: next });
+        return next;
+      });
+      return true;
+    },
+    [persist, workspace]
+  );
+
+  const toggleFavorite = useCallback(
+    (tableId: string): boolean => {
+      if (!workspace || !roundtables.confirmed.includes(tableId)) return false;
+      const favorite = roundtables.favorites.includes(tableId);
+      const ok = favorite
+        ? workspace.store.unfavorite(tableId)
+        : workspace.store.favorite(tableId);
+      if (!ok) return false;
+      setRoundtables((current) => {
+        const next = {
+          ...current,
+          favorites: favorite
+            ? current.favorites.filter((id) => id !== tableId)
+            : [...new Set([...current.favorites, tableId])]
+        };
+        persist({ roundtables: next });
+        return next;
+      });
+      return true;
+    },
+    [persist, roundtables, workspace]
+  );
+
   const discardLegacyDraft = useCallback(() => {
     setLegacyDraft(null);
     persist({ legacyDraft: null });
@@ -194,11 +248,14 @@ export function useWorkspaceState(): WorkspaceView {
     feedback,
     drafts,
     legacyDraft,
+    roundtables,
     persistFailed,
     toggleAdopt,
     submitPractice,
     listPractice,
     setDraft,
+    confirmTable,
+    toggleFavorite,
     discardLegacyDraft,
     retryLoad,
     clearAll
