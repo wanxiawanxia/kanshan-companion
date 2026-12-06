@@ -1,6 +1,6 @@
 [package]
 name = "kanshan-companion"
-version = "0.2.0"
+version = "0.3.0"
 description = "看山·共进 桌面数字伙伴"
 edition = "2021"
 
