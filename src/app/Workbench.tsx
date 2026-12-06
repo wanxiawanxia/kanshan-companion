@@ -185,6 +185,7 @@ export function Workbench() {
           onLiveSearch={() => void ws.searchLive(chat.draft)}
           liveLoading={ws.liveLoading}
           liveError={ws.liveError}
+          liveNotice={ws.liveNotice}
           onInterest={(interest) => memory.propose(interestFact(interest))}
           onExample={(question) => handleQueryChange(question)}
           onSelectExperience={(id) => {

@@ -171,3 +171,8 @@ export function buildDemoDetail(
 export function sampleQuestion(workspace: DemoWorkspace): string {
   return `能按「${workspace.table.title}」里的经验，教我先做哪一步吗？`;
 }
+
+/** 实时检索成功后的界面提示：让“成功但无反馈”变成可核对的条数。 */
+export function liveSearchNotice(count: number): string {
+  return `已用知乎实时结果更新工作台：${count} 条经验`;
+}

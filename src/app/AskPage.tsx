@@ -35,6 +35,7 @@ interface AskPageProps {
   readonly onLiveSearch: () => void;
   readonly liveLoading: boolean;
   readonly liveError: string | null;
+  readonly liveNotice: string | null;
   readonly onInterest: (interest: string) => void;
   readonly onExample: (question: string) => void;
   readonly onSelectExperience: (id: string) => void;
@@ -70,6 +71,7 @@ export function AskPage({
   onLiveSearch,
   liveLoading,
   liveError,
+  liveNotice,
   onInterest,
   onExample,
   onSelectExperience,
@@ -120,13 +122,14 @@ export function AskPage({
         onLiveSearch={onLiveSearch}
         liveLoading={liveLoading}
         liveError={liveError}
+        liveNotice={liveNotice}
       />
 
       {items.length > 0 ? (
         <section className="ask-recent" aria-label="最近经验">
           <div className="ask-section-head">
             <h2>最近经验</h2>
-            <span>来自当前工作台</span>
+            <span>来自当前工作台 · {items.length} 条</span>
           </div>
           <div className="ask-index">
             {items.slice(0, 4).map((item) => (

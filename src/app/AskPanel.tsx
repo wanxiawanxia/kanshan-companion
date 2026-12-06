@@ -18,6 +18,7 @@ interface AskPanelProps {
   readonly onLiveSearch: () => void;
   readonly liveLoading: boolean;
   readonly liveError: string | null;
+  readonly liveNotice: string | null;
 }
 
 export function AskPanel({
@@ -31,7 +32,8 @@ export function AskPanel({
   onOpenSettings,
   onLiveSearch,
   liveLoading,
-  liveError
+  liveError,
+  liveNotice
 }: AskPanelProps) {
   const composing = useRef(false);
   const configured = chat.model?.configured === true;
@@ -155,6 +157,11 @@ export function AskPanel({
           </button>
         )}
       </div>
+      {liveNotice ? (
+        <p className="tool-note" role="status">
+          {liveNotice}
+        </p>
+      ) : null}
       {configured && memoryHits.length > 0 ? (
         <div className="tool-memory-basis" aria-label="本次回答依据">
           <p className="tool-memory-meta">本次依据 {memoryHits.length} 条已确认记忆</p>

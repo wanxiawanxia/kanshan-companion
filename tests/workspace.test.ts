@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   buildDemoDetail,
   createDemoWorkspace,
+  liveSearchNotice,
   sampleQuestion
 } from "../src/app/workspace";
 
 describe("T12 工作台演示数据", () => {
+  it("实时检索成功后给出可核对条数的提示", () => {
+    expect(liveSearchNotice(3)).toBe("已用知乎实时结果更新工作台：3 条经验");
+    expect(liveSearchNotice(0)).toContain("0 条经验");
+  });
   it("用三条真实快照生成一张标明草稿的圆桌", async () => {
     const workspace = await createDemoWorkspace();
     expect(workspace.table.draft).toBe(true);

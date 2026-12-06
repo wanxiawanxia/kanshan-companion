@@ -12,6 +12,7 @@ import {
   createDemoWorkspace,
   createLiveWorkspace,
   demoLegacyCardIds,
+  liveSearchNotice,
   tryLoadWorkspace,
   type DemoWorkspace
 } from "./workspace";
@@ -51,6 +52,7 @@ export interface WorkspaceView {
   readonly persistFailed: boolean;
   readonly liveLoading: boolean;
   readonly liveError: string | null;
+  readonly liveNotice: string | null;
   readonly searchLive: (query: string) => Promise<void>;
   readonly toggleAdopt: (id: string) => void;
   readonly submitPractice: (input: PracticeInput) => boolean;
@@ -96,6 +98,7 @@ export function useWorkspaceState(): WorkspaceView {
   const [persistFailed, setPersistFailed] = useState(false);
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -131,10 +134,12 @@ export function useWorkspaceState(): WorkspaceView {
   const searchLive = useCallback(async (query: string) => {
     setLiveLoading(true);
     setLiveError(null);
+    setLiveNotice(null);
     try {
       const next = await createLiveWorkspace(query);
       setWorkspace(next);
       setLoadError(false);
+      setLiveNotice(liveSearchNotice(buildToolItems(next).length));
     } catch (caught) {
       setLiveError(caught instanceof Error ? caught.message : "知乎实时检索失败");
     } finally {
@@ -336,6 +341,7 @@ export function useWorkspaceState(): WorkspaceView {
     persistFailed,
     liveLoading,
     liveError,
+    liveNotice,
     searchLive,
     toggleAdopt,
     submitPractice,
