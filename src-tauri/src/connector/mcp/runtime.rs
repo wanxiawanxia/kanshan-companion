@@ -1,20 +1,400 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use serde::Serialize;
+
+use crate::task_core::operations::{
+    get_operation, prepare_operation, transition_operation, NewOperation, OperationState,
+};
+use crate::task_core::{TaskError, TaskService};
+
 use super::{
-    default_config_path, load_config, McpConfig, McpError, McpHost, ServerStatus, ToolCallOutput,
-    ToolSafety, ToolView,
+    default_config_path, load_config, ApprovalTicket, McpConfig, McpError, McpHost, ServerStatus,
+    ToolCallOutput, ToolSafety, ToolView,
 };
 
 pub struct McpRuntime {
     host: Arc<McpHost>,
+    write_tickets: Mutex<HashMap<String, ApprovalTicket>>,
+    restores: Mutex<HashMap<String, RestoreState>>,
+    restore_links: Mutex<HashMap<String, String>>,
+}
+
+#[derive(Debug, Clone)]
+struct RestoreState {
+    task_id: String,
+    attempt_id: String,
+    server_id: String,
+    tool: String,
+    restore_arguments: serde_json::Map<String, serde_json::Value>,
+    before: serde_json::Value,
+    after: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriteOutcome {
+    pub output: ToolCallOutput,
+    pub before: serde_json::Value,
+    pub after: serde_json::Value,
+    pub restore_available: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WritePreview {
+    pub operation_id: String,
+    pub server_id: String,
+    pub tool: String,
+    pub summary: String,
+    pub impact: String,
+    pub arguments: Vec<super::ApprovalArgument>,
+    pub expires_at_ms: u64,
+}
+
+fn task_error(error: TaskError) -> McpError {
+    McpError::new(error.code(), "操作台账暂时不可用")
 }
 
 impl McpRuntime {
     pub fn new(host: McpHost) -> Self {
         Self {
             host: Arc::new(host),
+            write_tickets: Mutex::new(HashMap::new()),
+            restores: Mutex::new(HashMap::new()),
+            restore_links: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub async fn prepare_write(
+        &self,
+        tasks: &TaskService,
+        task_id: &str,
+        attempt_id: &str,
+        server_id: &str,
+        tool: &str,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<WritePreview, McpError> {
+        let task = tasks.get(task_id).map_err(task_error)?;
+        if task.attempt_id != attempt_id {
+            return Err(McpError::new("ARGS_CHANGED", "任务执行尝试已变化"));
+        }
+        let ticket = self
+            .host
+            .prepare_write(server_id, tool, arguments, now_ms())
+            .await?;
+        prepare_operation(
+            tasks.database(),
+            NewOperation {
+                operation_id: ticket.operation_id.clone(),
+                task_id: task.task_id,
+                attempt_id: task.attempt_id,
+                server_id: Some(server_id.to_string()),
+                tool_name: tool.to_string(),
+                arguments_hash: ticket.args_digest.clone(),
+                created_at: format!("unix-ms:{:020}", now_ms()),
+            },
+        )
+        .map_err(task_error)?;
+        self.write_tickets
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "写授权状态不可用"))?
+            .insert(ticket.operation_id.clone(), ticket.clone());
+        Ok(WritePreview {
+            operation_id: ticket.operation_id,
+            server_id: ticket.server_id,
+            tool: ticket.tool,
+            summary: ticket.summary,
+            impact: ticket.impact,
+            arguments: ticket.arguments,
+            expires_at_ms: ticket.expires_at_ms,
+        })
+    }
+
+    pub async fn confirm_write(
+        &self,
+        tasks: &TaskService,
+        operation_id: &str,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<WriteOutcome, McpError> {
+        let ticket = self
+            .write_tickets
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "写授权状态不可用"))?
+            .remove(operation_id)
+            .ok_or_else(|| McpError::new("APPROVAL_REQUIRED", "写授权不存在或已使用"))?;
+        let now = format!("unix-ms:{:020}", now_ms());
+        transition_operation(
+            tasks.database(),
+            operation_id,
+            OperationState::Executing,
+            "CONFIRMED",
+            &now,
+        )
+        .map_err(task_error)?;
+        let result = self
+            .host
+            .call_tool(
+                &ticket.server_id,
+                &ticket.tool,
+                arguments,
+                Some(&ticket),
+                now_ms(),
+            )
+            .await;
+        match result {
+            Ok(output) => {
+                transition_operation(
+                    tasks.database(),
+                    operation_id,
+                    OperationState::Done,
+                    "TOOL_DONE",
+                    &format!("unix-ms:{:020}", now_ms()),
+                )
+                .map_err(task_error)?;
+                let structured = output.structured_content.clone();
+                let before = structured
+                    .as_ref()
+                    .and_then(|value| value.get("before"))
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null);
+                let after = structured
+                    .as_ref()
+                    .and_then(|value| value.get("after"))
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null);
+                let restore_arguments = structured
+                    .as_ref()
+                    .and_then(|value| value.get("restore"))
+                    .and_then(serde_json::Value::as_object)
+                    .cloned();
+                let restore_available = restore_arguments.is_some();
+                if let Some(restore_arguments) = restore_arguments {
+                    let operation = get_operation(tasks.database(), operation_id)
+                        .map_err(task_error)?;
+                    self.restores
+                        .lock()
+                        .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+                        .insert(
+                            operation_id.to_string(),
+                            RestoreState {
+                                task_id: operation.task_id,
+                                attempt_id: operation.attempt_id,
+                                server_id: ticket.server_id.clone(),
+                                tool: ticket.tool.clone(),
+                                restore_arguments,
+                                before: before.clone(),
+                                after: after.clone(),
+                            },
+                        );
+                }
+                Ok(WriteOutcome {
+                    output,
+                    before,
+                    after,
+                    restore_available,
+                })
+            }
+            Err(error) => {
+                let state = if matches!(error.code, "TIMEOUT" | "UPSTREAM" | "OUTCOME_UNKNOWN") {
+                    OperationState::OutcomeUnknown
+                } else {
+                    OperationState::Failed
+                };
+                let _ = transition_operation(
+                    tasks.database(),
+                    operation_id,
+                    state,
+                    "TOOL_FAILED",
+                    &format!("unix-ms:{:020}", now_ms()),
+                );
+                Err(error)
+            }
+        }
+    }
+
+    pub fn cancel_write(&self, tasks: &TaskService, operation_id: &str) -> Result<(), McpError> {
+        self.write_tickets
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "写授权状态不可用"))?
+            .remove(operation_id)
+            .ok_or_else(|| McpError::new("APPROVAL_REQUIRED", "写授权不存在或已使用"))?;
+        transition_operation(
+            tasks.database(),
+            operation_id,
+            OperationState::Failed,
+            "WRITE_CANCELLED",
+            &format!("unix-ms:{:020}", now_ms()),
+        )
+        .map_err(task_error)?;
+        Ok(())
+    }
+
+    pub async fn prepare_restore(
+        &self,
+        tasks: &TaskService,
+        original_operation_id: &str,
+    ) -> Result<WritePreview, McpError> {
+        let state = self
+            .restores
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+            .get(original_operation_id)
+            .cloned()
+            .ok_or_else(|| McpError::new("RESTORE_UNAVAILABLE", "没有可核验的恢复信息"))?;
+        let task = tasks.get(&state.task_id).map_err(task_error)?;
+        if task.attempt_id != state.attempt_id {
+            return Err(McpError::new("RESTORE_UNAVAILABLE", "任务尝试已变化，不能恢复"));
+        }
+        let ticket = self
+            .host
+            .prepare_write(
+                &state.server_id,
+                &state.tool,
+                state.restore_arguments.clone(),
+                now_ms(),
+            )
+            .await?;
+        prepare_operation(
+            tasks.database(),
+            NewOperation {
+                operation_id: ticket.operation_id.clone(),
+                task_id: state.task_id.clone(),
+                attempt_id: state.attempt_id.clone(),
+                server_id: Some(state.server_id.clone()),
+                tool_name: state.tool.clone(),
+                arguments_hash: ticket.args_digest.clone(),
+                created_at: format!("unix-ms:{:020}", now_ms()),
+            },
+        )
+        .map_err(task_error)?;
+        self.write_tickets
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "写授权状态不可用"))?
+            .insert(ticket.operation_id.clone(), ticket.clone());
+        self.restore_links
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+            .insert(ticket.operation_id.clone(), original_operation_id.to_string());
+        Ok(WritePreview {
+            operation_id: ticket.operation_id,
+            server_id: ticket.server_id,
+            tool: ticket.tool,
+            summary: format!("恢复 · {}", ticket.summary),
+            impact: "恢复到执行前状态".into(),
+            arguments: ticket.arguments,
+            expires_at_ms: ticket.expires_at_ms,
+        })
+    }
+
+    pub async fn confirm_restore(
+        &self,
+        tasks: &TaskService,
+        operation_id: &str,
+    ) -> Result<WriteOutcome, McpError> {
+        let ticket = self
+            .write_tickets
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "写授权状态不可用"))?
+            .remove(operation_id)
+            .ok_or_else(|| McpError::new("APPROVAL_REQUIRED", "恢复授权不存在或已使用"))?;
+        let original = self
+            .restore_links
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+            .remove(operation_id)
+            .ok_or_else(|| McpError::new("RESTORE_UNAVAILABLE", "恢复关联不存在"))?;
+        let state = self
+            .restores
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+            .get(&original)
+            .cloned()
+            .ok_or_else(|| McpError::new("RESTORE_UNAVAILABLE", "恢复信息已失效"))?;
+        transition_operation(
+            tasks.database(),
+            operation_id,
+            OperationState::Executing,
+            "RESTORE_CONFIRMED",
+            &format!("unix-ms:{:020}", now_ms()),
+        )
+        .map_err(task_error)?;
+        let result = self
+            .host
+            .call_tool(
+                &ticket.server_id,
+                &ticket.tool,
+                state.restore_arguments.clone(),
+                Some(&ticket),
+                now_ms(),
+            )
+            .await;
+        match result {
+            Ok(output) => {
+                transition_operation(
+                    tasks.database(),
+                    operation_id,
+                    OperationState::Done,
+                    "RESTORE_DONE",
+                    &format!("unix-ms:{:020}", now_ms()),
+                )
+                .map_err(task_error)?;
+                transition_operation(
+                    tasks.database(),
+                    &original,
+                    OperationState::Undone,
+                    "RESTORED",
+                    &format!("unix-ms:{:020}", now_ms()),
+                )
+                .map_err(task_error)?;
+                self.restores
+                    .lock()
+                    .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+                    .remove(&original);
+                Ok(WriteOutcome {
+                    output,
+                    before: state.after,
+                    after: state.before,
+                    restore_available: false,
+                })
+            }
+            Err(error) => {
+                let _ = transition_operation(
+                    tasks.database(),
+                    operation_id,
+                    OperationState::Failed,
+                    "RESTORE_FAILED",
+                    &format!("unix-ms:{:020}", now_ms()),
+                );
+                Err(error)
+            }
+        }
+    }
+
+    pub fn cancel_restore(
+        &self,
+        tasks: &TaskService,
+        operation_id: &str,
+    ) -> Result<(), McpError> {
+        self.write_tickets
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "写授权状态不可用"))?
+            .remove(operation_id)
+            .ok_or_else(|| McpError::new("APPROVAL_REQUIRED", "恢复授权不存在或已使用"))?;
+        self.restore_links
+            .lock()
+            .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+            .remove(operation_id);
+        transition_operation(
+            tasks.database(),
+            operation_id,
+            OperationState::Failed,
+            "RESTORE_CANCELLED",
+            &format!("unix-ms:{:020}", now_ms()),
+        )
+        .map_err(task_error)?;
+        Ok(())
     }
 
     pub fn load_default() -> Result<Self, McpError> {

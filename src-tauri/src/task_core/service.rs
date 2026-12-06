@@ -33,6 +33,10 @@ impl TaskService {
         Self { db }
     }
 
+    pub(crate) fn database(&self) -> &TaskDatabase {
+        &self.db
+    }
+
     pub fn create_or_get(&self, input: EscalationInput) -> TaskResult<(TaskRecord, bool)> {
         if input.session_id.trim().is_empty()
             || input.message_id.trim().is_empty()

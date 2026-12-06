@@ -188,6 +188,130 @@ async fn read_only_calls_directly_and_write_requires_one_shot_ticket() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn write_runtime_links_ticket_to_task_operation_and_cancel() {
+    use crate::connector::mcp::McpRuntime;
+    use crate::task_core::operations::get_operation;
+    use crate::task_core::test_support::{cleanup_database, temp_database_path};
+    use crate::task_core::{EscalationInput, TaskDatabase, TaskService};
+
+    let marker = marker_path("runtime-write");
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
+    let path = temp_database_path("mcp-runtime-write");
+    let db = Arc::new(TaskDatabase::open(&path).unwrap());
+    let service = TaskService::new(Arc::clone(&db));
+    let task = service
+        .create_or_get(EscalationInput {
+            session_id: "main".into(),
+            message_id: "write-runtime".into(),
+            module_version: "v1".into(),
+            project_id: None,
+            mode: "workbench".into(),
+        })
+        .unwrap()
+        .0;
+    let runtime = McpRuntime::new(host);
+
+    let preview = runtime
+        .prepare_write(
+            &service,
+            &task.task_id,
+            &task.attempt_id,
+            "mock",
+            "write_scene",
+            args(),
+        )
+        .await
+        .unwrap();
+    assert!(preview.summary.contains("write_scene"));
+    let output = runtime
+        .confirm_write(&service, &preview.operation_id, args())
+        .await
+        .unwrap();
+    assert_eq!(output.output.content_text, "written");
+    assert_eq!(output.before, json!({"value": ""}));
+    assert_eq!(output.after, json!({"value": "x"}));
+    assert!(output.restore_available);
+    assert_eq!(
+        get_operation(&db, &preview.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::Done
+    );
+
+    let restore_preview = runtime
+        .prepare_restore(&service, &preview.operation_id)
+        .await
+        .unwrap();
+    let restored = runtime
+        .confirm_restore(&service, &restore_preview.operation_id)
+        .await
+        .unwrap();
+    assert_eq!(restored.output.content_text, "written");
+    assert_eq!(
+        get_operation(&db, &preview.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::Undone
+    );
+    assert_eq!(
+        get_operation(&db, &restore_preview.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::Done
+    );
+
+    let cancelled = runtime
+        .prepare_write(
+            &service,
+            &task.task_id,
+            &task.attempt_id,
+            "mock",
+            "write_scene",
+            args(),
+        )
+        .await
+        .unwrap();
+    runtime
+        .cancel_write(&service, &cancelled.operation_id)
+        .unwrap();
+    assert_eq!(
+        runtime
+            .confirm_write(&service, &cancelled.operation_id, args())
+            .await
+            .unwrap_err()
+            .code,
+        "APPROVAL_REQUIRED"
+    );
+    assert_eq!(
+        get_operation(&db, &cancelled.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::Failed
+    );
+
+    let hanging = runtime
+        .prepare_write(
+            &service,
+            &task.task_id,
+            &task.attempt_id,
+            "mock",
+            "write_then_hang",
+            empty_args(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        runtime
+            .confirm_write(&service, &hanging.operation_id, empty_args())
+            .await
+            .unwrap_err()
+            .code,
+        "OUTCOME_UNKNOWN"
+    );
+    assert_eq!(
+        get_operation(&db, &hanging.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::OutcomeUnknown
+    );
+    drop(runtime);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+    let _ = fs::remove_file(marker);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn contracts_expose_identity_schema_source_time_and_safe_preview() {
     let marker = marker_path("contracts");
     let host = mock_host(&marker, Duration::from_secs(2)).await;

@@ -94,7 +94,13 @@ pub fn run() {
             connector::mcp::commands::mcp_enable,
             connector::mcp::commands::mcp_disable,
             connector::mcp::commands::mcp_list_tools,
-            connector::mcp::commands::mcp_call_read_only
+            connector::mcp::commands::mcp_call_read_only,
+            connector::mcp::commands::mcp_prepare_write,
+            connector::mcp::commands::mcp_confirm_write,
+            connector::mcp::commands::mcp_cancel_write,
+            connector::mcp::commands::mcp_prepare_restore,
+            connector::mcp::commands::mcp_confirm_restore,
+            connector::mcp::commands::mcp_cancel_restore
         ])
         .setup(|app| {
             if let Some(companion) = app.get_webview_window(window::WINDOW_LABEL) {

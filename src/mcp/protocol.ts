@@ -1,5 +1,22 @@
 export type McpToolSafety = "ReadOnly" | "Write";
 
+export interface McpWriteOutcome {
+  readonly output: McpToolOutput;
+  readonly before: unknown;
+  readonly after: unknown;
+  readonly restore_available: boolean;
+}
+
+export interface McpWritePreview {
+  readonly operationId: string;
+  readonly serverId: string;
+  readonly tool: string;
+  readonly summary: string;
+  readonly impact: string;
+  readonly arguments: readonly { readonly name: string; readonly value_type: string }[];
+  readonly expiresAtMs: number;
+}
+
 export interface McpServerStatus {
   readonly id: string;
   readonly name: string;
@@ -86,6 +103,49 @@ export function parseMcpToolView(value: unknown): McpToolView | null {
     output_schema: value.output_schema,
     destructive_hint: value.destructive_hint,
     safety: value.safety
+  };
+}
+
+export function parseMcpWriteOutcome(value: unknown): McpWriteOutcome | null {
+  if (!isRecord(value) || !("before" in value) || !("after" in value)) return null;
+  const output = parseMcpToolOutput(value.output);
+  if (!output || typeof value.restore_available !== "boolean") return null;
+  return {
+    output,
+    before: value.before,
+    after: value.after,
+    restore_available: value.restore_available
+  };
+}
+
+export function parseMcpWritePreview(value: unknown): McpWritePreview | null {
+  if (
+    !isRecord(value) ||
+    typeof value.operationId !== "string" ||
+    typeof value.serverId !== "string" ||
+    typeof value.tool !== "string" ||
+    typeof value.summary !== "string" ||
+    typeof value.impact !== "string" ||
+    !Array.isArray(value.arguments) ||
+    typeof value.expiresAtMs !== "number"
+  ) {
+    return null;
+  }
+  const argumentsPreview = value.arguments.map((argument) => {
+    if (!isRecord(argument) || typeof argument.name !== "string" || typeof argument.value_type !== "string") {
+      return null;
+    }
+    return { name: argument.name, value_type: argument.value_type };
+  });
+  if (argumentsPreview.some((argument) => argument === null)) return null;
+  return {
+    operationId: value.operationId,
+    serverId: value.serverId,
+    tool: value.tool,
+    summary: value.summary,
+    impact: value.impact,
+    arguments: argumentsPreview as McpWritePreview["arguments"],
+    expiresAtMs: value.expiresAtMs
   };
 }
 
