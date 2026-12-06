@@ -2,11 +2,27 @@
 
 Windows 桌面数字伙伴，知乎黑客松 S3 参赛项目。Tauri 2 + React 19 + TypeScript + Rust。
 
-当前版本 **0.3.3**。已包含：单页工作台、快照经验、轻聊、记忆/首启、SQLite 任务底座、聊天历史、操作台账、MCP 只读运行时/设置页、Blender 写操作 mock 闭环、任务执行器 mock 链路，以及知乎实时检索、DeepSeek 预设、圆桌确认/收藏和清空聊天历史。
+## 立即体验（评审用）
 
-**仍未接入**：深度任务执行器、真实 Blender 执行、实时知乎、默认模型网关、转交任务包。MCP/Blender 的 mock 能力不能写成真实执行。
+**在线下载页：** <https://wanxiawanxia.github.io/kanshan-companion/>
 
-## 快速开始
+| 方式 | 链接 | 说明 |
+|---|---|---|
+| 安装包（推荐） | [kanshan-0.3.4-x64-setup.exe](https://github.com/wanxiawanxia/lzl-kanshan/releases/download/v0.3.4/kanshan-0.3.4-x64-setup.exe) | Windows 10 1809+ / 11，x64；装到当前用户目录，无需管理员 |
+| 免安装 zip | [kanshan-0.3.4-portable.zip](https://github.com/wanxiawanxia/lzl-kanshan/releases/download/v0.3.4/kanshan-0.3.4-portable.zip) | 解压后运行 `kanshan-companion.exe`；需要系统已装 WebView2（Win10/11 一般自带） |
+| Release 说明 | [v0.3.4](https://github.com/wanxiawanxia/lzl-kanshan/releases/tag/v0.3.4) | 更新内容、SHA256、已知限制 |
+| 运行说明 | [docs/运行说明.md](docs/运行说明.md) | 安装、首启、知乎登录、常见问题 |
+
+- 安装包未做商业代码签名：出现「Windows 已保护你的电脑」时选「更多信息 → 仍要运行」。
+- 安装后从开始菜单启动；角色出现在桌面右下角，单击角色打开轻聊气泡，托盘「打开工作台」进入四页工作台。
+- **3 分钟走完核心闭环**：提问 → 经验 → 我试过 → 回流（生成反馈文本/回答草稿）。模型处理是可选的，需自备 OpenAI 兼容服务；不配置模型也能走完「经验 → 实践 → 回流」。
+- **知乎登录是可选的**：设置 → 知乎 → 知乎登录，填 App ID / App Key / 公网回调地址（当前登记为作品仓库地址 `https://github.com/wanxiawanxia/lzl-kanshan/tree/main`），授权后把浏览器地址栏整段粘回应用即可。评审可跳过登录，不影响核心闭环体验。
+- 当前版本 **0.3.4**；Rust 138 项、前端 297 项、浏览器 E2E 105 项通过；0.3.4 安装版 + 真实知乎账号完成 OAuth 授权与用户资料读取。
+- 当前未完成：干净 Windows 机器验收、安装包代码签名、深度任务真实执行（当前为 mock 链路）。版本与验收口径详见 [docs/04-部署与发布.md](docs/04-部署与发布.md)。
+
+> 素材说明：刘看山形象与相关素材由赛事方提供，仅用于本次参赛作品，使用遵循赛事规则。
+
+## 本地开发
 
 ```bash
 pnpm install
@@ -33,8 +49,8 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 |---|---|
 | `README.md` | 项目入口、快速命令与目录/文件说明 |
 | `AGENTS.md` | Agent 协作硬规则：安全边界、目录、测试与变更要求 |
-| `CHANGELOG.md` | 版本更新记录；0.2.0 功能、迁移、验证和已知限制 |
-| `package.json` | 前端依赖、脚本、版本号（0.2.0） |
+| `CHANGELOG.md` | 版本更新记录（最新 0.3.4 与历史版本、验证和已知限制） |
+| `package.json` | 前端依赖、脚本、版本号（0.3.4） |
 | `pnpm-lock.yaml` | pnpm 依赖锁定 |
 | `pnpm-workspace.yaml` | pnpm workspace 配置 |
 | `index.html` | Vite 前端入口 HTML |
@@ -151,8 +167,8 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 | 路径 | 作用 |
 |---|---|
-| `src-tauri/tauri.conf.json` | Tauri 窗口、产品名、版本 0.2.0、打包配置 |
-| `src-tauri/Cargo.toml` | Rust 包/依赖/版本 0.2.0 |
+| `src-tauri/tauri.conf.json` | Tauri 窗口、产品名、版本 0.3.4、打包配置 |
+| `src-tauri/Cargo.toml` | Rust 包/依赖/版本 0.3.4 |
 | `src-tauri/Cargo.lock` | Rust 依赖锁定 |
 | `src-tauri/src/main.rs` | 桌面进程入口 |
 | `src-tauri/src/lib.rs` | 应用装配：数据库、任务、聊天、MCP、命令注册 |
