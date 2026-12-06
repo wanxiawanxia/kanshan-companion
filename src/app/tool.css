@@ -849,6 +849,64 @@ html {
   font-size: 12px;
 }
 
+.zhihu-login {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface);
+}
+
+.zhihu-login-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.zhihu-login h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.zhihu-user {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.zhihu-avatar {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+.zhihu-avatar.placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.zhihu-user p {
+  margin: 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.zhihu-redirect {
+  word-break: break-all;
+}
+
+.zhihu-redirect code {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
 .zhihu-results {
   display: grid;
   gap: var(--s2);
@@ -1630,47 +1688,95 @@ html {
 .tool-drawer {
   display: flex;
   flex-direction: column;
-  width: 360px;
+  width: 440px;
   max-width: 100%;
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
   border-left: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--bg);
   box-shadow: var(--shadow);
 }
 
 .tool-drawer-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: var(--s3) var(--s4);
   border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(10px);
 }
 
 .tool-drawer-head h2 {
   margin: 0;
-  font-size: 14px;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
 }
 
-.tool-drawer-section {
+.tool-drawer-nav {
+  position: sticky;
+  top: 49px;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.tool-drawer-nav button {
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tool-drawer-nav button.on {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(40, 34, 25, 0.08);
+}
+
+.tool-drawer > .tool-drawer-section {
   flex: 0 0 auto;
   display: grid;
-  gap: var(--s2);
+  gap: var(--s3);
+  margin: 14px;
   padding: var(--s4);
-  border-bottom: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--surface);
 }
 
 .tool-drawer-section h3 {
   margin: 0;
   color: var(--muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 650;
+}
+
+@media (max-width: 760px) {
+  .tool-drawer {
+    width: 100%;
+  }
 }
 
 .tool-drawer-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s2);
 }
 
