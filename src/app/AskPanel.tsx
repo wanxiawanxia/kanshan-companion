@@ -38,6 +38,29 @@ export function AskPanel({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const normalizedQuery = historyQuery.trim().toLowerCase();
+  const historyMessages = normalizedQuery
+    ? chat.messages.filter((message) => message.text.toLowerCase().includes(normalizedQuery))
+    : chat.messages;
+
+  const exportHistory = () => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const text = chat.messages
+      .map(
+        (message) =>
+          `[${message.createdAt}] ${message.role === "user" ? "你" : "看山"}\n${message.text}`
+      )
+      .join("\n\n");
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `看山-聊天记录-${stamp}.txt`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setHistoryNotice("聊天记录已导出");
+  };
 
   const clearHistory = async () => {
     setClearing(true);
@@ -159,16 +182,32 @@ export function AskPanel({
         <section className="tool-history" aria-label="聊天历史">
           <div className="tool-history-head">
             <strong>历史记录</strong>
-            <span>{chat.messages.length} 条</span>
-            {confirmClear ? null : (
-              <button
-                type="button"
-                className="tool-link tool-history-clear"
-                onClick={() => setConfirmClear(true)}
-              >
-                清空历史
+            <span>
+              {normalizedQuery
+                ? `${historyMessages.length}/${chat.messages.length} 条`
+                : `${chat.messages.length} 条`}
+            </span>
+            <div className="tool-history-tools">
+              <input
+                type="search"
+                value={historyQuery}
+                placeholder="搜索对话"
+                aria-label="搜索聊天历史"
+                onChange={(event) => setHistoryQuery(event.target.value)}
+              />
+              <button type="button" className="tool-link" onClick={exportHistory}>
+                导出
               </button>
-            )}
+              {confirmClear ? null : (
+                <button
+                  type="button"
+                  className="tool-link"
+                  onClick={() => setConfirmClear(true)}
+                >
+                  清空
+                </button>
+              )}
+            </div>
           </div>
           {confirmClear ? (
             <div className="tool-history-confirm" role="alertdialog" aria-label="确认清空聊天历史">
@@ -196,7 +235,10 @@ export function AskPanel({
             </p>
           ) : null}
           <div className="tool-thread" aria-live="polite">
-            {chat.messages.map((message) => (
+            {historyMessages.length === 0 ? (
+              <p className="tool-note">没有匹配的对话</p>
+            ) : null}
+            {historyMessages.map((message) => (
               <article key={message.messageId} className={`tool-msg ${message.role}`}>
                 <span className="tool-msg-role">
                   {message.role === "user" ? "你" : "看山 · 模型处理"}
