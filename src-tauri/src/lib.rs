@@ -87,6 +87,10 @@ pub fn run() {
             chat::commands::send_message,
             chat::commands::cancel_chat,
             chat::commands::clear_chat_history,
+            chat::commands::list_chat_sessions,
+            chat::commands::create_chat_session,
+            chat::commands::switch_chat_session,
+            chat::commands::delete_chat_session,
             task_core::commands::task_create_from_message,
             task_core::commands::task_get,
             task_core::commands::task_list,
@@ -117,7 +121,8 @@ pub fn run() {
             zhihu_oauth::zhihu_oauth_status,
             zhihu_oauth::save_zhihu_oauth_app,
             zhihu_oauth::clear_zhihu_oauth_app,
-            zhihu_oauth::zhihu_oauth_login,
+            zhihu_oauth::zhihu_oauth_begin,
+            zhihu_oauth::zhihu_oauth_complete,
             zhihu_oauth::zhihu_oauth_logout
         ])
         .setup(|app| {

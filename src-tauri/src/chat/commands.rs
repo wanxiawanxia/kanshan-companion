@@ -35,11 +35,18 @@ fn ensure_workbench(window: &WebviewWindow) -> AppResult<()> {
     Ok(())
 }
 
-fn ensure_main_session(session_id: &str) -> AppResult<()> {
-    if session_id != MAIN_SESSION {
-        return Err(AppError::new("INVALID_MESSAGE", "本轮只支持 main 会话"));
+fn ensure_active_session(state: &ChatState, session_id: &str) -> AppResult<()> {
+    if state.session_id()? != session_id {
+        return Err(AppError::new("CHAT_SESSION_CHANGED", "当前会话已切换，请重试"));
     }
     Ok(())
+}
+
+fn now_millis() -> String {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis().to_string())
+        .unwrap_or_default()
 }
 
 fn emit_message(app: &AppHandle, seq: u64, message: ChatMessage) {
@@ -76,11 +83,22 @@ pub fn get_chat_snapshot(
     state: State<'_, ChatState>,
     settings: State<'_, ModelSettings>,
     history: State<'_, Option<ChatHistory>>,
+    session_id: Option<String>,
 ) -> AppResult<ChatSnapshot> {
     ensure_chat_window(&window)?;
-    require_history(&history)?;
+    let history = require_history(&history)?;
+    if let Some(session_id) = session_id {
+        if state.session_id()? != session_id {
+            let loaded = history.load_session(&session_id)?;
+            state.switch_session(
+                &session_id,
+                loaded.messages,
+                loaded.last_seq.saturating_add(1),
+            )?;
+        }
+    }
     Ok(ChatSnapshot {
-        session_id: MAIN_SESSION.to_string(),
+        session_id: state.session_id()?,
         messages: state.snapshot()?,
         model: settings.view()?,
         seq: state.last_seq()?,
@@ -100,7 +118,7 @@ pub fn send_message(
     context: Option<String>,
 ) -> AppResult<ChatMessage> {
     ensure_chat_window(&window)?;
-    ensure_main_session(&session_id)?;
+    ensure_active_session(&state, &session_id)?;
     let history = require_history(&history)?;
     if let Some(existing) = state.find_user(&client_message_id)? {
         return Ok(existing);
@@ -256,10 +274,79 @@ pub fn clear_chat_history(
     session_id: String,
 ) -> AppResult<()> {
     ensure_workbench(&window)?;
-    ensure_main_session(&session_id)?;
+    ensure_active_session(&state, &session_id)?;
     let history = require_history(&history)?;
     history.clear_session(&session_id)?;
     state.clear()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_chat_sessions(
+    window: WebviewWindow,
+    history: State<'_, Option<ChatHistory>>,
+) -> AppResult<Vec<super::history::ChatSessionRecord>> {
+    ensure_workbench(&window)?;
+    require_history(&history)?.list_sessions()
+}
+
+#[tauri::command]
+pub fn create_chat_session(
+    window: WebviewWindow,
+    state: State<'_, ChatState>,
+    history: State<'_, Option<ChatHistory>>,
+    session_id: String,
+) -> AppResult<()> {
+    ensure_workbench(&window)?;
+    let valid = !session_id.is_empty()
+        && session_id.len() <= 80
+        && session_id
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-');
+    if !valid {
+        return Err(AppError::new("INVALID_MESSAGE", "会话标识无效"));
+    }
+    let history = require_history(&history)?;
+    history.ensure_session(&session_id, &now_millis())?;
+    state.switch_session(&session_id, Vec::new(), 1)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn switch_chat_session(
+    window: WebviewWindow,
+    state: State<'_, ChatState>,
+    history: State<'_, Option<ChatHistory>>,
+    session_id: String,
+) -> AppResult<()> {
+    ensure_workbench(&window)?;
+    let history = require_history(&history)?;
+    let loaded = history.load_session(&session_id)?;
+    state.switch_session(&session_id, loaded.messages, loaded.last_seq.saturating_add(1))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_chat_session(
+    window: WebviewWindow,
+    state: State<'_, ChatState>,
+    history: State<'_, Option<ChatHistory>>,
+    session_id: String,
+) -> AppResult<()> {
+    ensure_workbench(&window)?;
+    if session_id == MAIN_SESSION {
+        return Err(AppError::new("INVALID_MESSAGE", "不能删除主会话"));
+    }
+    let history = require_history(&history)?;
+    history.delete_session(&session_id)?;
+    if state.session_id()? == session_id {
+        let main = history.load_session(MAIN_SESSION)?;
+        state.switch_session(
+            MAIN_SESSION,
+            main.messages,
+            main.last_seq.saturating_add(1),
+        )?;
+    }
     Ok(())
 }
 
@@ -273,7 +360,7 @@ pub fn cancel_chat(
     message_id: String,
 ) -> AppResult<()> {
     ensure_chat_window(&window)?;
-    ensure_main_session(&session_id)?;
+    ensure_active_session(&state, &session_id)?;
     let history = require_history(&history)?;
     let (message, seq) = state.cancel(&message_id)?;
     if let Err(error) = history.save_message(&message, seq) {

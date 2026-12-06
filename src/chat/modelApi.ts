@@ -42,9 +42,47 @@ async function guard<T>(action: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function getChatSnapshot(): Promise<ChatSnapshot> {
+export interface ChatSessionRecord {
+  readonly sessionId: string;
+  readonly updatedAt: string;
+  readonly messageCount: number;
+}
+
+export async function listChatSessions(): Promise<readonly ChatSessionRecord[]> {
   return guard(async () => {
-    const snapshot = parseChatSnapshot(await invoke<unknown>("get_chat_snapshot"));
+    const value = await invoke<unknown>("list_chat_sessions");
+    if (!Array.isArray(value)) return [];
+    return value.flatMap((item) => {
+      if (typeof item !== "object" || item === null) return [];
+      const record = item as Record<string, unknown>;
+      return typeof record.sessionId === "string"
+        ? [{
+            sessionId: record.sessionId,
+            updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : "",
+            messageCount: typeof record.messageCount === "number" ? record.messageCount : 0
+          }]
+        : [];
+    });
+  });
+}
+
+export async function createChatSession(sessionId: string): Promise<void> {
+  await guard(() => invoke("create_chat_session", { sessionId }));
+}
+
+export async function switchChatSession(sessionId: string): Promise<void> {
+  await guard(() => invoke("switch_chat_session", { sessionId }));
+}
+
+export async function deleteChatSession(sessionId: string): Promise<void> {
+  await guard(() => invoke("delete_chat_session", { sessionId }));
+}
+
+export async function getChatSnapshot(sessionId?: string): Promise<ChatSnapshot> {
+  return guard(async () => {
+    const snapshot = parseChatSnapshot(
+      await invoke<unknown>("get_chat_snapshot", { sessionId })
+    );
     if (!snapshot) {
       throw new ChatApiError("INVALID_SNAPSHOT", "聊天快照格式无效");
     }

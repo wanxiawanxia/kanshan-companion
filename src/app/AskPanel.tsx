@@ -178,6 +178,48 @@ export function AskPanel({
           </ul>
         </div>
       ) : null}
+      <div className="tool-session-bar">
+        <select
+          value={chat.sessionId}
+          aria-label="切换会话"
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next !== chat.sessionId) void chat.switchSession(next);
+          }}
+        >
+          {chat.sessions.length === 0 ? (
+            <option value="main">主会话</option>
+          ) : null}
+          {chat.sessions.map((session) => (
+            <option key={session.sessionId} value={session.sessionId}>
+              {session.sessionId === "main"
+                ? `主会话 · ${session.messageCount} 条`
+                : `会话 ${session.sessionId.slice(-6)} · ${session.messageCount} 条`}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="tool-btn"
+          onClick={() => void chat.createSession()}
+        >
+          新会话
+        </button>
+        {chat.sessionId !== "main" ? (
+          <button
+            type="button"
+            className="tool-link"
+            onClick={() => {
+              if (window.confirm("删除当前会话？此操作无法恢复。")) {
+                void chat.deleteSession(chat.sessionId);
+              }
+            }}
+          >
+            删除会话
+          </button>
+        ) : null}
+      </div>
+
       {chat.messages.length > 0 ? (
         <section className="tool-history" aria-label="聊天历史">
           <div className="tool-history-head">

@@ -902,6 +902,15 @@ html {
   word-break: break-all;
 }
 
+.zhihu-code-panel {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+}
+
 .zhihu-redirect code {
   font-family: var(--mono);
   font-size: 12px;
@@ -1121,6 +1130,30 @@ html {
 
 .tool-ask-bar .tool-btn {
   flex: 0 0 auto;
+}
+
+.tool-session-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.tool-session-bar select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.tool-session-bar .tool-btn {
+  height: 30px;
+  font-size: 12px;
 }
 
 .tool-history {

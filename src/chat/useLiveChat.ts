@@ -28,7 +28,17 @@ import {
   lastUser,
   type LiveChatState
 } from "./live";
-import { ChatApiError, cancelChat, getChatSnapshot, sendMessage } from "./modelApi";
+import {
+  ChatApiError,
+  cancelChat,
+  createChatSession,
+  deleteChatSession,
+  getChatSnapshot,
+  listChatSessions,
+  sendMessage,
+  switchChatSession,
+  type ChatSessionRecord
+} from "./modelApi";
 import {
   parseChatMessageEvent,
   parseChatStatusEvent,
@@ -66,10 +76,18 @@ export interface LiveChatView {
   readonly cancel: () => Promise<void>;
   readonly retry: () => void;
   readonly refresh: () => Promise<void>;
+  readonly sessionId: string;
+  readonly sessions: readonly ChatSessionRecord[];
+  readonly refreshSessions: () => Promise<void>;
+  readonly createSession: () => Promise<void>;
+  readonly switchSession: (sessionId: string) => Promise<void>;
+  readonly deleteSession: (sessionId: string) => Promise<void>;
 }
 
 export function useLiveChat(): LiveChatView {
   const [state, setState] = useState<LiveChatState>(initialLiveChatState);
+  const [sessionId, setSessionId] = useState("main");
+  const [sessions, setSessions] = useState<readonly ChatSessionRecord[]>([]);
   const [phase, setPhase] = useState<CompanionState>(() =>
     initialChatCompanion(new Date().toISOString())
   );
@@ -80,9 +98,9 @@ export function useLiveChat(): LiveChatView {
   const lastStatusRef = useRef<ChatRunStatus>("idle");
   const pendingTextRef = useRef<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const loadSession = useCallback(async (target: string) => {
     try {
-      const snapshot = await getChatSnapshot();
+      const snapshot = await getChatSnapshot(target);
       setState((previous) => applySnapshot(previous, snapshot));
     } catch (error) {
       setState((previous) => ({
@@ -92,6 +110,48 @@ export function useLiveChat(): LiveChatView {
       }));
     }
   }, []);
+
+  const refresh = useCallback(async () => {
+    await loadSession(sessionId);
+  }, [loadSession, sessionId]);
+
+  const refreshSessions = useCallback(async () => {
+    try {
+      setSessions(await listChatSessions());
+    } catch {
+      // 会话列表暂不可用时保留当前会话。
+    }
+  }, []);
+
+  const createSession = useCallback(async () => {
+    const next = `session-${Date.now()}`;
+    await createChatSession(next);
+    setSessionId(next);
+    await loadSession(next);
+    setSessions(await listChatSessions());
+  }, [loadSession]);
+
+  const switchSession = useCallback(
+    async (next: string) => {
+      await switchChatSession(next);
+      setSessionId(next);
+      await loadSession(next);
+      await refreshSessions();
+    },
+    [loadSession, refreshSessions]
+  );
+
+  const deleteSession = useCallback(
+    async (target: string) => {
+      await deleteChatSession(target);
+      if (target === sessionId) {
+        setSessionId("main");
+        await loadSession("main");
+      }
+      await refreshSessions();
+    },
+    [loadSession, refreshSessions, sessionId]
+  );
 
   useEffect(() => {
     let active = true;
@@ -134,6 +194,7 @@ export function useLiveChat(): LiveChatView {
         }
         unlisteners.push(stopMessages, stopStatus);
         await refresh();
+        await refreshSessions();
       } catch {
         if (!active) {
           return;
@@ -158,7 +219,7 @@ export function useLiveChat(): LiveChatView {
       }
       stopAll();
     };
-  }, [refresh]);
+  }, [refresh, refreshSessions]);
 
   useEffect(() => {
     const onFocus = () => {
@@ -237,7 +298,7 @@ export function useLiveChat(): LiveChatView {
       );
       try {
         await sendMessage({
-          sessionId: "main",
+          sessionId,
           clientMessageId,
           text,
           ...(context ? { context } : {})
@@ -252,7 +313,7 @@ export function useLiveChat(): LiveChatView {
         );
       }
     },
-    [draft, state, clock]
+    [draft, state, clock, sessionId]
   );
 
   const cancel = useCallback(async () => {
@@ -265,7 +326,7 @@ export function useLiveChat(): LiveChatView {
     );
     try {
       await cancelChat({
-        sessionId: "main",
+        sessionId,
         messageId: assistant.messageId
       });
     } catch (error) {
@@ -279,7 +340,7 @@ export function useLiveChat(): LiveChatView {
         reduceChatCompanion(previous, { kind: "error" }, clock)
       );
     }
-  }, [state.messages, clock]);
+  }, [state.messages, clock, sessionId]);
 
   const retry = useCallback(() => {
     const last = lastUser(state.messages);
@@ -302,6 +363,12 @@ export function useLiveChat(): LiveChatView {
     send,
     cancel,
     retry,
-    refresh
+    refresh,
+    sessionId,
+    sessions,
+    refreshSessions,
+    createSession,
+    switchSession,
+    deleteSession
   };
 }

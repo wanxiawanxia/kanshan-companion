@@ -18,6 +18,7 @@ struct ActiveStream {
 }
 
 struct ChatInner {
+    session_id: String,
     messages: Vec<ChatMessage>,
     next_seq: u64,
     next_generation: u64,
@@ -47,6 +48,7 @@ impl Default for ChatState {
     fn default() -> Self {
         Self {
             inner: Mutex::new(ChatInner {
+                session_id: MAIN_SESSION.to_string(),
                 messages: Vec::new(),
                 next_seq: 1,
                 next_generation: 1,
@@ -69,14 +71,39 @@ fn now_millis() -> String {
 
 impl ChatState {
     pub fn restore(messages: Vec<ChatMessage>, next_seq: u64) -> Self {
+        Self::restore_session(MAIN_SESSION, messages, next_seq)
+    }
+
+    pub fn restore_session(session_id: &str, messages: Vec<ChatMessage>, next_seq: u64) -> Self {
         Self {
             inner: Mutex::new(ChatInner {
+                session_id: session_id.to_string(),
                 messages,
                 next_seq: next_seq.max(1),
                 next_generation: 1,
                 active: None,
             }),
         }
+    }
+
+    pub fn session_id(&self) -> AppResult<String> {
+        Ok(self.lock()?.session_id.clone())
+    }
+
+    pub fn switch_session(
+        &self,
+        session_id: &str,
+        messages: Vec<ChatMessage>,
+        next_seq: u64,
+    ) -> AppResult<()> {
+        let mut inner = self.lock()?;
+        if inner.active.is_some() {
+            return Err(AppError::new("CHAT_BUSY", "回答进行中，暂时不能切换会话"));
+        }
+        inner.session_id = session_id.to_string();
+        inner.messages = messages;
+        inner.next_seq = next_seq.max(1);
+        Ok(())
     }
 
     fn lock(&self) -> AppResult<std::sync::MutexGuard<'_, ChatInner>> {
@@ -142,7 +169,7 @@ impl ChatState {
         let now = now_millis();
         let user = ChatMessage {
             message_id: format!("user-{client_message_id}"),
-            session_id: MAIN_SESSION.to_string(),
+            session_id: inner.session_id.clone(),
             client_message_id: Some(client_message_id.to_string()),
             role: "user".to_string(),
             text: text.to_string(),
@@ -158,7 +185,7 @@ impl ChatState {
         inner.next_generation += 1;
         let assistant = ChatMessage {
             message_id: format!("assistant-{now}-{generation}"),
-            session_id: MAIN_SESSION.to_string(),
+            session_id: inner.session_id.clone(),
             client_message_id: None,
             role: "assistant".to_string(),
             text: String::new(),
