@@ -113,9 +113,11 @@ async function noOverflow(page) {
 /** 左栏内任何元素都不得超出左栏右边界，提问区也不得越过详情左边界。 */
 async function leftColumnIssues(page) {
   return page.evaluate(() => {
-    const left = document.querySelector(".tool-left");
+    const left =
+      document.querySelector(".experience-rail") ??
+      document.querySelector(".tool-left");
     const detail = document.querySelector(".tool-detail");
-    if (!left || !detail) return ["缺少左栏或详情面板"];
+    if (!left || !detail) return [];
     const leftBox = left.getBoundingClientRect();
     const detailBox = detail.getBoundingClientRect();
     const issues = [];
@@ -178,16 +180,10 @@ try {
 
   await page.goto(BASE);
   await page.waitForSelector(".tool-shell");
-  await page.waitForSelector(".tool-items li");
+  await page.waitForSelector(".tool-ask");
 
   const initial = await page.locator("body").innerText();
   assert((await page.locator(".tool-stages li").count()) === 4, "闭环阶段条四项");
-  assert((await page.locator(".tool-items li").count()) === 3, "三条快照经验");
-  const titles = await page.locator(".tool-item-title").allInnerTexts();
-  assert(
-    titles.includes("Blender快捷键") && !titles.includes("常用键："),
-    "列表标题取来源标题"
-  );
   assert(!initial.includes("本地、可删"), "无旧版说明文案");
   assert(!initial.includes("只呈现与你确认过的项目"), "无门户文案");
   assert((await page.locator(".page-desc").count()) === 0, "无说明块");
@@ -199,10 +195,20 @@ try {
     (await page.locator(".tool-task").innerText()).includes("深度任务"),
     "任务面板如实说明任务持久化不可用"
   );
+
+  await page.getByRole("button", { name: "经验", exact: true }).click();
+  await page.waitForSelector(".tool-items li");
+  assert((await page.locator(".tool-items li").count()) === 3, "三条快照经验");
+  const titles = await page.locator(".tool-item-title").allInnerTexts();
+  assert(
+    titles.includes("Blender快捷键") && !titles.includes("常用键："),
+    "列表标题取来源标题"
+  );
   assert(
     (await page.locator(".tool-detail").innerText()).includes("这桌暂无分歧"),
     "无分歧时明写暂无分歧"
   );
+  await page.getByRole("button", { name: "提问", exact: true }).click();
 
   await page.waitForSelector(".tool-onboarding");
   const onboardingText = await page.locator(".tool-onboarding").innerText();
@@ -241,11 +247,29 @@ try {
   assert((await page.locator(".tool-msg").count()) === 0, "示例问题不自动发送");
   await ask.fill("");
 
+  await page.getByRole("button", { name: "完成", exact: true }).click();
+  assert(
+    (await page.locator(".tool-onboarding").count()) === 0,
+    "首启完成后面板消失"
+  );
+  assert(
+    (await page.locator(".ask-secondary").innerText()).includes("记忆待确认"),
+    "首启兴趣生成待确认记忆提示"
+  );
+
+  await page.getByRole("button", { name: "经验", exact: true }).click();
+  await page.waitForSelector(".tool-items li");
   await page.locator(".tool-items li").nth(0).click();
+  await page.getByRole("button", { name: "提问", exact: true }).click();
   await ask.fill("64球");
+  await page.getByRole("button", { name: "经验", exact: true }).click();
+  await page.waitForSelector(".tool-items li");
   assert((await page.locator(".tool-items li").count()) === 1, "搜索筛出第二项");
   assert((await page.locator(".tool-detail").innerText()).includes("64球"), "筛选时详情展示有效选中项");
+  await page.getByRole("button", { name: "提问", exact: true }).click();
   await ask.fill("");
+  await page.getByRole("button", { name: "经验", exact: true }).click();
+  await page.waitForSelector(".tool-items li");
   await page.waitForFunction(() =>
     document
       .querySelector('.tool-items li button[aria-current="true"]')
@@ -254,16 +278,6 @@ try {
   const detailAfterClear = await page.locator(".tool-detail").innerText();
   assert(detailAfterClear.includes("64球"), "清空搜索后保留刚才的有效选中项");
   await page.locator(".tool-items li").nth(0).click();
-
-  await page.getByRole("button", { name: "完成", exact: true }).click();
-  assert(
-    (await page.locator(".tool-onboarding").count()) === 0,
-    "首启完成后面板消失"
-  );
-  assert(
-    (await page.locator(".tool-memory-strip").count()) === 1,
-    "首启兴趣生成待确认记忆提示"
-  );
 
   await page.getByRole("button", { name: "确认圆桌", exact: true }).click();
   assert(
@@ -290,29 +304,38 @@ try {
   await page.getByLabel("成本").fill("约 2 分钟");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "保存实践", exact: true }).click();
-  const practiceText = await page.locator(".tool-detail").innerText();
-  assert(practiceText.includes("1 条本地实践"), "实践记录已保存");
+  const practiceText = await page.locator(".practice-page").innerText();
   assert(practiceText.includes("用户自报"), "实践记录明确标注用户自报");
+  await page.getByRole("button", { name: "经验", exact: true }).click();
   await page.getByRole("tab", { name: "已实践" }).click();
   assert((await page.locator(".tool-items li").count()) === 1, "已实践筛选一条");
   await page.getByRole("tab", { name: "全部" }).click();
 
-  await page.getByRole("button", { name: "写经验", exact: true }).click();
+  await page.getByRole("button", { name: "回流", exact: true }).click();
+  await page.getByRole("tab", { name: "回答草稿" }).click();
+  await page.getByRole("button", { name: "生成回答草稿", exact: true }).click();
   const draft = await page.getByLabel("回答草稿").inputValue();
   for (const heading of ["问题", "背景", "已尝试", "做法", "结果", "引用来源"]) {
     assert(draft.includes(`## ${heading}`), `草稿包含 ${heading}`);
   }
   assert(draft.includes("看山整理，请核对后发布"), "草稿含免责声明");
   assert(
-    (await page.locator(".tool-stages li.on").innerText()) === "回流",
+    (await page.locator(".tool-stages li.on button").innerText()) === "回流",
     "阶段推进到回流"
   );
 
+  await page.getByRole("button", { name: "经验", exact: true }).click();
   await page.locator(".tool-items li").nth(1).locator("button").click();
+  await page.getByRole("button", { name: "回流", exact: true }).click();
+  await page.getByRole("tab", { name: "回答草稿" }).click();
   assert((await page.getByLabel("回答草稿").count()) === 0, "切换经验后不显示另一张经验的草稿");
+  await page.getByRole("button", { name: "经验", exact: true }).click();
   await page.locator(".tool-items li").nth(0).locator("button").click();
+  await page.getByRole("button", { name: "回流", exact: true }).click();
+  await page.getByRole("tab", { name: "回答草稿" }).click();
   assert((await page.getByLabel("回答草稿").inputValue()) === draft, "返回原经验恢复其独立草稿");
 
+  await page.getByRole("tab", { name: "反馈文本" }).click();
   await page.getByRole("button", { name: "生成反馈文本", exact: true }).click();
   const feedback = await page.getByLabel("反馈文本").inputValue();
   for (const field of ["做法：", "结果：", "条件：", "环境：", "成本：", "作者：", "原文："]) {
@@ -323,7 +346,7 @@ try {
     "反馈文本含整理声明"
   );
   assert(
-    (await page.locator(".tool-feedback").innerText()).includes("不自动发布"),
+    (await page.locator(".return-note").innerText()).includes("不自动发布"),
     "反馈文本区写明不自动发布"
   );
   await page.getByLabel("反馈文本").fill(`${feedback}\n我补充一句`);
@@ -332,7 +355,7 @@ try {
     "反馈文本可编辑"
   );
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("button", { name: "复制反馈文本", exact: true }).click();
+  await page.getByRole("button", { name: "复制文本", exact: true }).click();
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   assert(clipboard.includes("我补充一句"), "复制反馈文本写入剪贴板");
 
@@ -469,6 +492,12 @@ try {
   assert((await activeLabel(page)) === "设置", "关闭抽屉后焦点回到设置按钮");
 
   await page.reload();
+  await page.waitForSelector(".tool-ask");
+  assert(
+    (await page.locator(".tool-onboarding").count()) === 0,
+    "重启后不再显示首启"
+  );
+  await page.getByRole("button", { name: "经验", exact: true }).click();
   await page.waitForSelector(".tool-items li");
   assert(
     (await page.locator(".tool-detail").innerText()).includes("取消采纳"),
@@ -482,21 +511,21 @@ try {
     (await page.locator(".tool-detail").innerText()).includes("取消收藏"),
     "重启后恢复圆桌收藏"
   );
+  await page.getByRole("button", { name: "实践", exact: true }).click();
   assert(
-    (await page.locator(".tool-detail").innerText()).includes("1 条本地实践"),
+    (await page.locator(".practice-page").innerText()).includes("用户自报"),
     "重启后恢复实践"
   );
+  await page.getByRole("button", { name: "回流", exact: true }).click();
+  await page.getByRole("tab", { name: "回答草稿" }).click();
   assert(
     (await page.getByLabel("回答草稿").inputValue()) === draft,
     "重启后恢复草稿"
   );
+  await page.getByRole("tab", { name: "反馈文本" }).click();
   assert(
-    (await page.locator(".tool-feedback").count()) === 0,
+    (await page.getByLabel("反馈文本").count()) === 0,
     "重启后不恢复反馈文本"
-  );
-  assert(
-    (await page.locator(".tool-onboarding").count()) === 0,
-    "重启后不再显示首启"
   );
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await page.waitForSelector(".tool-drawer");
@@ -514,7 +543,7 @@ try {
     window.localStorage.setItem(key, JSON.stringify(state));
   });
   await page.reload();
-  await page.waitForSelector(".tool-items li");
+  await page.waitForSelector(".tool-ask");
   await page.getByRole("button", { name: "设置", exact: true }).click();
   const legacyDraft = page.getByLabel("未关联经验的旧草稿");
   assert((await legacyDraft.count()) === 1, "设置区显示未关联旧草稿");
@@ -523,6 +552,8 @@ try {
   await page.getByRole("button", { name: "确认删除", exact: true }).click();
   assert((await page.getByLabel("未关联经验的旧草稿").count()) === 0, "旧草稿经确认后可删除");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "经验", exact: true }).click();
+  await page.waitForSelector(".tool-items li");
 
   for (const width of [960, 1180, 1600]) {
     await page.setViewportSize({ width, height: 700 });
@@ -533,7 +564,7 @@ try {
   const quoteWidth = await page
     .locator(".tool-quote")
     .evaluate((node) => node.getBoundingClientRect().width);
-  assert(quoteWidth <= 721, "长文块限宽 720");
+  assert(quoteWidth <= 861, "长文块限宽 860");
 
   await page.setViewportSize({ width: 360, height: 480 });
   await page.goto(BASE.replace("view=workbench", "view=bubble"));

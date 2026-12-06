@@ -6,6 +6,7 @@ interface ToolTopBarProps {
   readonly stage: StageId;
   readonly model: ModelConfigView | null;
   readonly petSource: string;
+  readonly onStageChange: (stage: StageId) => void;
   readonly onOpenSettings: () => void;
 }
 
@@ -13,6 +14,7 @@ export function ToolTopBar({
   stage,
   model,
   petSource,
+  onStageChange,
   onOpenSettings
 }: ToolTopBarProps) {
   return (
@@ -23,12 +25,14 @@ export function ToolTopBar({
       </div>
       <ol className="tool-stages" aria-label="闭环阶段">
         {STAGES.map((item) => (
-          <li
-            key={item.id}
-            className={item.id === stage ? "on" : undefined}
-            aria-current={item.id === stage ? "step" : undefined}
-          >
-            {item.label}
+          <li key={item.id} className={item.id === stage ? "on" : undefined}>
+            <button
+              type="button"
+              aria-current={item.id === stage ? "step" : undefined}
+              onClick={() => onStageChange(item.id)}
+            >
+              {item.label}
+            </button>
           </li>
         ))}
       </ol>

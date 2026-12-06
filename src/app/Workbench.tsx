@@ -3,24 +3,25 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useLiveChat } from "../chat/useLiveChat";
 import type { MemoryRecallHit } from "../memory";
+import idleUrl from "../shell/assets/kanshan/static/idle.png";
 import { resolveCompanionAsset } from "../shell/character";
-import { AskPanel } from "./AskPanel";
+import { AskPage } from "./AskPage";
 import { ExperienceDetail } from "./ExperienceDetail";
 import { ExperienceList } from "./ExperienceList";
-import { TaskPanel } from "./TaskPanel";
+import { PracticePage } from "./PracticePage";
+import { ReturnPage } from "./ReturnPage";
 import { interestFact, practiceFact } from "./memoryFacts";
 import { buildMemoryContext, mergeContext } from "./memoryRecall";
-import { OnboardingPanel } from "./OnboardingPanel";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { ToolTopBar } from "./ToolTopBar";
 import {
   authorName,
-  deriveStage,
   filterItems,
   itemTitle,
   matchesQuery,
   reconcileSelectedId,
   type FilterId,
+  type StageId,
   type ToolItem
 } from "./toolState";
 import { draftForCard } from "./drafts";
@@ -30,7 +31,7 @@ import { useWorkspaceState } from "./useWorkspaceState";
 import { sampleQuestion } from "./workspace";
 import "./tool.css";
 
-const VERSION = "v0.3.2 · 真实知乎 + Blender MCP + 经验圆桌";
+const VERSION = "v0.3.3 · 四页工作台 + 真实知乎 + Blender MCP";
 
 function buildContext(item: ToolItem): string {
   const { view, seat, card } = item;
@@ -51,6 +52,7 @@ export function Workbench() {
   const memory = useMemory();
   const tasks = useTaskCore("main");
   const [filter, setFilter] = useState<FilterId>("all");
+  const [stage, setStage] = useState<StageId>("ask");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [contextLabel, setContextLabel] = useState<string | null>(null);
@@ -119,11 +121,6 @@ export function Workbench() {
     .reverse()
     .find((message) => message.role === "user");
 
-  const stage = deriveStage({
-    adopted: ws.adopted,
-    practiced: ws.practiced,
-    hasDraft: Object.values(ws.drafts).some((draft) => draft.trim().length > 0)
-  });
   const pet = resolveCompanionAsset(chat.presentation.asset, chat.reducedMotion);
 
   const onProcess = useCallback(async () => {
@@ -169,105 +166,119 @@ export function Workbench() {
         stage={stage}
         model={chat.model}
         petSource={pet.source}
+        onStageChange={setStage}
         onOpenSettings={() => setDrawerOpen(true)}
       />
-      <main className="tool-main">
-        <div className="tool-left">
-          {ws.workspace ? (
-            <OnboardingPanel
-              tables={ws.workspace.store}
-              exampleQuestion={sampleQuestion(ws.workspace)}
-              onInterest={(interest) => memory.propose(interestFact(interest))}
-              onExample={(question) => handleQueryChange(question)}
-            />
-          ) : null}
-          <AskPanel
-            chat={chat}
-            contextLabel={contextLabel}
-            canProcess={selected !== null}
-            memoryHits={memoryHits}
-            onIgnoreMemory={onIgnoreMemory}
-            onProcess={() => void onProcess()}
-            onQueryChange={handleQueryChange}
-            onOpenSettings={() => setDrawerOpen(true)}
-            onLiveSearch={() => void ws.searchLive(chat.draft)}
-            liveLoading={ws.liveLoading}
-            liveError={ws.liveError}
-          />
-          <TaskPanel
-            task={tasks.current}
-            available={tasks.available}
-            busy={tasks.busy}
-            error={tasks.error}
-            canEscalate={selected !== null && lastUserMessage !== undefined}
-            onEscalate={() => {
-              if (!selected || !lastUserMessage) return;
-              void tasks.escalate({
-                sessionId: lastUserMessage.sessionId,
-                messageId: lastUserMessage.clientMessageId ?? lastUserMessage.messageId,
-                moduleVersion: `snapshot:${selected.seat.seat_revision}`,
-                mode: "workbench"
-              });
-            }}
-            onStartPreflight={(taskId) => void tasks.startPreflight(taskId)}
-            plan={tasks.plan}
-            onGeneratePlan={(taskId) => void tasks.generatePlan(taskId)}
-            execution={tasks.execution}
-            onExecuteReadOnly={(taskId) => void tasks.executeReadOnly(taskId)}
-            onRefreshTask={tasks.refresh}
-            onCancel={(taskId) => void tasks.cancel(taskId)}
-            onRetry={(taskId) => void tasks.retry(taskId)}
-          />
-          <ExperienceList
-            items={ws.items}
-            filter={filter}
-            query={chat.draft}
-            selectedId={effectiveSelectedId}
-            adopted={ws.adopted}
-            practiced={ws.practiced}
-            onFilter={handleFilterChange}
-            onSelect={setSelectedId}
-          />
-          {memory.pending.length > 0 ? (
-            <button
-              type="button"
-              className="tool-link tool-memory-strip"
-              onClick={() => setDrawerOpen(true)}
-            >
-              {memory.pending.length} 条记忆待确认
-            </button>
-          ) : null}
-          {ws.persistFailed ? (
-            <p className="tool-note warn">本次状态未保存</p>
-          ) : null}
-        </div>
-        <ExperienceDetail
-          key={selected?.id ?? "none"}
-          item={selected}
-          table={ws.workspace?.table ?? null}
-          adopted={selected ? ws.adopted.includes(selected.id) : false}
-          practiced={selected ? ws.practiced.includes(selected.id) : false}
-          tableConfirmed={
-            ws.workspace?.table
-              ? ws.roundtables.confirmed.includes(ws.workspace.table.id)
-              : false
-          }
-          tableFavorite={
-            ws.workspace?.table
-              ? ws.roundtables.favorites.includes(ws.workspace.table.id)
-              : false
-          }
-          practiceRecords={selected ? ws.listPractice(selected.id) : []}
-          draft={selected ? draftForCard(ws.drafts, selected.id) : null}
-          onConfirmTable={() =>
-            ws.workspace?.table ? ws.confirmTable(ws.workspace.table.id) : false
-          }
-          onToggleFavorite={() =>
-            ws.workspace?.table ? ws.toggleFavorite(ws.workspace.table.id) : false
-          }
-          onToggleAdopt={() => {
-            if (selected) ws.toggleAdopt(selected.id);
+
+      {stage === "ask" ? (
+        <AskPage
+          chat={chat}
+          contextLabel={contextLabel}
+          canProcess={selected !== null}
+          memoryHits={memoryHits}
+          items={ws.items}
+          tables={ws.workspace?.store ?? null}
+          exampleQuestion={ws.workspace ? sampleQuestion(ws.workspace) : ""}
+          task={tasks.current}
+          taskAvailable={tasks.available}
+          taskBusy={tasks.busy}
+          taskError={tasks.error}
+          canEscalate={selected !== null && lastUserMessage !== undefined}
+          pendingMemory={memory.pending.length}
+          onIgnoreMemory={onIgnoreMemory}
+          onProcess={() => void onProcess()}
+          onQueryChange={handleQueryChange}
+          onOpenSettings={() => setDrawerOpen(true)}
+          onLiveSearch={() => void ws.searchLive(chat.draft)}
+          liveLoading={ws.liveLoading}
+          liveError={ws.liveError}
+          onInterest={(interest) => memory.propose(interestFact(interest))}
+          onExample={(question) => handleQueryChange(question)}
+          onSelectExperience={(id) => {
+            setSelectedId(id);
+            setStage("experience");
           }}
+          onEscalate={() => {
+            if (!selected || !lastUserMessage) return;
+            void tasks.escalate({
+              sessionId: lastUserMessage.sessionId,
+              messageId: lastUserMessage.clientMessageId ?? lastUserMessage.messageId,
+              moduleVersion: `snapshot:${selected.seat.seat_revision}`,
+              mode: "workbench"
+            });
+          }}
+          onStartPreflight={(taskId) => void tasks.startPreflight(taskId)}
+          taskPlan={tasks.plan}
+          onGeneratePlan={(taskId) => void tasks.generatePlan(taskId)}
+          taskExecution={tasks.execution}
+          onExecuteReadOnly={(taskId) => void tasks.executeReadOnly(taskId)}
+          onRefreshTask={tasks.refresh}
+          onCancelTask={(taskId) => void tasks.cancel(taskId)}
+          onRetryTask={(taskId) => void tasks.retry(taskId)}
+        />
+      ) : null}
+
+      {stage === "experience" ? (
+        <main className="experience-stage">
+          <aside className="experience-rail">
+            <ExperienceList
+              items={ws.items}
+              filter={filter}
+              query={chat.draft}
+              selectedId={effectiveSelectedId}
+              adopted={ws.adopted}
+              practiced={ws.practiced}
+              onFilter={handleFilterChange}
+              onSelect={setSelectedId}
+            />
+            {ws.persistFailed ? (
+              <p className="tool-note warn">本次状态未保存</p>
+            ) : null}
+            <div className="rail-companion" aria-hidden="true">
+              <img src={idleUrl} alt="" />
+              <span>
+                看山在整理这张桌
+                <br />
+                只保留可核验来源
+              </span>
+            </div>
+          </aside>
+          <ExperienceDetail
+            key={selected?.id ?? "none"}
+            item={selected}
+            table={ws.workspace?.table ?? null}
+            adopted={selected ? ws.adopted.includes(selected.id) : false}
+            practiced={selected ? ws.practiced.includes(selected.id) : false}
+            tableConfirmed={
+              ws.workspace?.table
+                ? ws.roundtables.confirmed.includes(ws.workspace.table.id)
+                : false
+            }
+            tableFavorite={
+              ws.workspace?.table
+                ? ws.roundtables.favorites.includes(ws.workspace.table.id)
+                : false
+            }
+            onConfirmTable={() =>
+              ws.workspace?.table ? ws.confirmTable(ws.workspace.table.id) : false
+            }
+            onToggleFavorite={() =>
+              ws.workspace?.table ? ws.toggleFavorite(ws.workspace.table.id) : false
+            }
+            onToggleAdopt={() => {
+              if (selected) ws.toggleAdopt(selected.id);
+            }}
+            onGoPractice={() => setStage("practice")}
+            onGoReturn={() => setStage("return")}
+          />
+        </main>
+      ) : null}
+
+      {stage === "practice" ? (
+        <PracticePage
+          item={selected}
+          practiceRecords={selected ? ws.listPractice(selected.id) : []}
+          onGoExperience={() => setStage("experience")}
           onSubmitPractice={(input) => {
             if (!selected) return false;
             const saved = ws.submitPractice({ cardId: selected.id, ...input });
@@ -276,11 +287,20 @@ export function Workbench() {
             if (record) memory.propose(practiceFact(record, selected));
             return true;
           }}
+        />
+      ) : null}
+
+      {stage === "return" ? (
+        <ReturnPage
+          item={selected}
+          practiceRecords={selected ? ws.listPractice(selected.id) : []}
+          draft={selected ? draftForCard(ws.drafts, selected.id) : null}
           onDraftChange={(value) => {
             if (selected) ws.setDraft(selected.id, value);
           }}
+          onGoPractice={() => setStage("practice")}
         />
-      </main>
+      ) : null}
       <SettingsDrawer
         key={drawerOpen ? "open" : "closed"}
         open={drawerOpen}
