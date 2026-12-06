@@ -7,9 +7,10 @@ use crate::error::{AppError, AppResult};
 use crate::window::WORKBENCH_LABEL;
 
 use crate::chat::ChatHistory;
+use crate::model::{ModelClient, ModelMessage, ModelSettings, StreamEvent};
 
 use super::events::TaskEventRecord;
-use super::planner::{mock_plan, ExecutionPlan};
+use super::planner::{parse_model_plan, ExecutionPlan, PLAN_SYSTEM_PROMPT};
 use super::repository::TaskRecord;
 use super::{EscalationInput, TaskService};
 
@@ -214,11 +215,12 @@ pub fn task_events(
 }
 
 #[tauri::command]
-pub fn task_generate_plan(
+pub async fn task_generate_plan(
     window: WebviewWindow,
     app: AppHandle,
     state: State<'_, Option<Arc<TaskService>>>,
     history: State<'_, Option<ChatHistory>>,
+    settings: State<'_, ModelSettings>,
     task_id: String,
 ) -> AppResult<ExecutionPlan> {
     ensure_workbench(&window)?;
@@ -242,7 +244,33 @@ pub fn task_generate_plan(
         .ok_or_else(|| {
             AppError::new("TASK_SOURCE_MESSAGE_NOT_FOUND", "找不到任务来源消息")
         })?;
-    let plan = mock_plan(&task, &source.text).map_err(AppError::from)?;
+
+    let config = settings.config_snapshot()?;
+    let key = settings.key()?;
+    let client = ModelClient::new()?;
+    let mut raw = String::new();
+    client
+        .stream_chat(
+            &config,
+            key.as_deref(),
+            vec![
+                ModelMessage::system(PLAN_SYSTEM_PROMPT),
+                ModelMessage::user(format!(
+                    "为下面的用户请求生成执行计划，只返回 JSON：\n{}",
+                    source.text
+                )),
+            ],
+            Some(1200),
+            |event| {
+                if let StreamEvent::Delta(delta) = event {
+                    raw.push_str(&delta);
+                }
+            },
+        )
+        .await?;
+    let plan = parse_model_plan(&task, &raw).map_err(|_| {
+        AppError::new("PLAN_INVALID", "模型没有返回有效的执行计划")
+    })?;
     let previous_count = service.events(&task_id).map_err(AppError::from)?.len();
     service
         .record_plan(&task_id, &plan)
