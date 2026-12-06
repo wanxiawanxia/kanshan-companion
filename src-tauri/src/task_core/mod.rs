@@ -8,7 +8,7 @@ pub mod service;
 mod service_tests;
 pub mod status;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 
 pub use db::{default_database_path, TaskDatabase};
 pub use error::{TaskError, TaskErrorCode, TaskResult};
