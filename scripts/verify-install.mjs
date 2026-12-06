@@ -131,10 +131,16 @@ if (phase === "restart") {
     (await workbench.locator(".tool-onboarding").count()) === 0,
     "重启后不再显示首启"
   );
+  await workbench.getByRole("tab", { name: "已实践" }).click();
   assert(
-    (await workbench.locator(".tool-detail").innerText()).includes("1 条本地实践"),
+    (await workbench.locator(".tool-items li").count()) === 1,
     "重启后恢复实践记录"
   );
+  assert(
+    (await workbench.locator(".tool-detail").innerText()).includes("1 条本地实践"),
+    "重启后实践详情可读取"
+  );
+  await workbench.getByRole("tab", { name: "全部" }).click();
   assert(
     (await workbench.getByLabel("反馈文本").count()) === 0,
     "重启后不恢复反馈文本"
