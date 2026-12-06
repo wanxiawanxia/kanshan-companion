@@ -23,6 +23,7 @@ interface TaskPanelProps {
   readonly error: string | null;
   readonly canEscalate: boolean;
   readonly onEscalate: () => void;
+  readonly onStartPreflight: (taskId: string) => void;
   readonly onCancel: (taskId: string) => void;
   readonly onRetry: (taskId: string) => void;
 }
@@ -34,6 +35,7 @@ export function TaskPanel({
   error,
   canEscalate,
   onEscalate,
+  onStartPreflight,
   onCancel,
   onRetry
 }: TaskPanelProps) {
@@ -59,9 +61,11 @@ export function TaskPanel({
         <span>{task ? STATUS_LABELS[task.status] : "未创建"}</span>
       </div>
       <p className="tool-note">
-        {task
-          ? "任务与事件已保存在本机；执行器尚未接入，不会自动调用工具。"
-          : "把最近一条问题升级为可恢复任务；当前只建立任务记录，不执行工具。"}
+        {task?.status === "QUEUED"
+          ? "任务已排队，等待执行器接入；本版本不会自动调用模型或工具。"
+          : task
+            ? "任务与事件已保存在本机；执行器尚未接入，不会自动调用工具。"
+            : "把最近一条问题升级为可恢复任务；当前只建立任务记录，不执行工具。"}
       </p>
       <div className="tool-task-actions">
         {!task ? (
@@ -72,6 +76,16 @@ export function TaskPanel({
             onClick={onEscalate}
           >
             转为深度任务
+          </button>
+        ) : null}
+        {task?.status === "DRAFT" ? (
+          <button
+            type="button"
+            className="tool-btn primary"
+            disabled={busy}
+            onClick={() => onStartPreflight(task.taskId)}
+          >
+            预检并排队
           </button>
         ) : null}
         {task && !terminal && task.status !== "CANCELLING" ? (

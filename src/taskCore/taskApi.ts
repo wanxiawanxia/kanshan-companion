@@ -87,6 +87,16 @@ export async function listTaskEvents(taskId: string): Promise<readonly TaskEvent
   });
 }
 
+export async function startTaskPreflight(taskId: string): Promise<TaskView> {
+  return guard(async () => {
+    const result = parseTaskView(
+      await invoke<unknown>("task_start_preflight", { taskId })
+    );
+    if (!result) throw new TaskApiError("INVALID_TASK", "任务格式无效");
+    return result;
+  });
+}
+
 export async function requestTaskCancel(taskId: string): Promise<TaskView> {
   return guard(async () => {
     const result = parseTaskView(

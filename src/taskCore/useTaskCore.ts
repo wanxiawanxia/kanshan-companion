@@ -5,7 +5,8 @@ import {
   createTaskFromMessage,
   listTasks,
   requestTaskCancel,
-  retryTask
+  retryTask,
+  startTaskPreflight
 } from "./taskApi";
 import type { TaskView } from "./protocol";
 
@@ -17,6 +18,7 @@ export interface TaskCoreView {
   readonly error: string | null;
   readonly refresh: () => Promise<void>;
   readonly escalate: (input: CreateTaskInput) => Promise<TaskView | null>;
+  readonly startPreflight: (taskId: string) => Promise<void>;
   readonly cancel: (taskId: string) => Promise<void>;
   readonly retry: (taskId: string) => Promise<void>;
 }
@@ -71,6 +73,22 @@ export function useTaskCore(sessionId: string): TaskCoreView {
     [refresh]
   );
 
+  const startPreflight = useCallback(
+    async (taskId: string) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await startTaskPreflight(taskId);
+        await refresh();
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "任务预检失败");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh]
+  );
+
   const cancel = useCallback(
     async (taskId: string) => {
       setBusy(true);
@@ -111,6 +129,7 @@ export function useTaskCore(sessionId: string): TaskCoreView {
     error,
     refresh,
     escalate,
+    startPreflight,
     cancel,
     retry
   };
