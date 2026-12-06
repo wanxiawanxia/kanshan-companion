@@ -257,6 +257,20 @@ try {
     "首启兴趣生成待确认记忆提示"
   );
 
+  assert(
+    (await page.locator(".ask-index-row").count()) > 0,
+    "提问页显示最近经验"
+  );
+  await page.locator(".ask-index-row").first().click();
+  await page.waitForSelector(".tool-detail");
+  assert(
+    (await page.locator(".tool-items li").count()) > 0,
+    "点最近经验后经验页列表非空"
+  );
+  assert(
+    (await page.locator(".tool-detail").innerText()).length > 20,
+    "点最近经验后详情正常渲染"
+  );
   await page.getByRole("button", { name: "经验", exact: true }).click();
   await page.waitForSelector(".tool-items li");
   const listCountBefore = await page.locator(".tool-items li").count();
