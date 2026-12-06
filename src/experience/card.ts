@@ -38,6 +38,7 @@ export interface CardOptions {
 export interface ExperienceCardView {
   readonly kind: CardKind;
   readonly mode: SourceMode;
+  readonly sourceId: string;
   readonly title: string | null;
   readonly author: ExperienceCardDraft["authorDisplay"];
   readonly time: {
@@ -117,6 +118,7 @@ export function buildExperienceCard(ref: ZhihuAnswerRef, options: CardOptions = 
   return {
     kind,
     mode: draft.mode,
+    sourceId: draft.sourceId,
     title: normalizeTitle(ref.title),
     author: draft.authorDisplay,
     time: {

@@ -1,12 +1,15 @@
 import type { TaskStatus } from "../task/status";
 
 export type PracticeResult = "useful" | "partial" | "not_useful";
+export type PracticeVerification = "USER_ATTESTED" | "TASK_VERIFIED";
 
 export interface PracticeSubmission {
   readonly userId: string;
   readonly cardId: string;
   readonly taskStatus: TaskStatus;
   readonly usedCardIds: readonly string[];
+  readonly verification: PracticeVerification;
+  readonly attested?: boolean;
   readonly result: PracticeResult;
   readonly environment: string | null;
   readonly cost: string | null;
@@ -20,6 +23,7 @@ export interface PracticeFeedback {
   readonly environment: string | null;
   readonly cost: string | null;
   readonly submittedAt: string;
+  readonly verification: PracticeVerification;
 }
 
 export interface FeedbackGroup {
@@ -63,7 +67,7 @@ export class FeedbackError extends Error {
 }
 
 export interface FeedbackSnapshot {
-  readonly version: 1;
+  readonly version: 2;
   readonly records: readonly PracticeFeedback[];
 }
 
@@ -124,7 +128,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isFeedback(value: unknown): value is PracticeFeedback {
+function isFeedbackRecord(value: unknown): value is Record<string, unknown> {
   if (!isRecord(value)) return false;
   return (
     typeof value.feedbackId === "string" &&
@@ -138,13 +142,38 @@ function isFeedback(value: unknown): value is PracticeFeedback {
 }
 
 export function parseFeedbackSnapshot(input: unknown): FeedbackSnapshot | null {
-  if (!isRecord(input) || input.version !== 1 || !Array.isArray(input.records)) {
+  if (
+    !isRecord(input) ||
+    (input.version !== 1 && input.version !== 2) ||
+    !Array.isArray(input.records)
+  ) {
     return null;
   }
-  if (!input.records.every(isFeedback)) {
+  if (!input.records.every(isFeedbackRecord)) {
     return null;
   }
-  return { version: 1, records: structuredClone(input.records) };
+  if (
+    input.version === 2 &&
+    input.records.some(
+      (record) =>
+        record.verification !== "USER_ATTESTED" &&
+        record.verification !== "TASK_VERIFIED"
+    )
+  ) {
+    return null;
+  }
+  const records: PracticeFeedback[] = input.records.map((record) => ({
+    feedbackId: record.feedbackId as string,
+    userId: record.userId as string,
+    cardId: record.cardId as string,
+    result: record.result as PracticeResult,
+    environment: record.environment as string | null,
+    cost: record.cost as string | null,
+    submittedAt: record.submittedAt as string,
+    verification:
+      record.verification === "TASK_VERIFIED" ? "TASK_VERIFIED" : "USER_ATTESTED"
+  }));
+  return { version: 2, records: structuredClone(records) };
 }
 
 function uniqueRecords(records: readonly PracticeFeedback[]): PracticeFeedback[] {
@@ -161,8 +190,13 @@ export function createFeedbackStore(options: FeedbackStoreOptions = {}): Feedbac
 
   return {
     submit(input) {
-      if (input.taskStatus !== "SUCCEEDED" || !input.usedCardIds.includes(input.cardId)) {
-        throw new FeedbackError("NOT_PRACTICED", "只有成功使用过该经验卡才能提交实践");
+      const usedCard = input.usedCardIds.includes(input.cardId);
+      const practiced =
+        input.verification === "TASK_VERIFIED"
+          ? input.taskStatus === "SUCCEEDED"
+          : input.verification === "USER_ATTESTED" && input.attested === true;
+      if (!usedCard || !practiced) {
+        throw new FeedbackError("NOT_PRACTICED", "只有实际使用过该经验卡才能提交实践");
       }
       if (!RESULTS.includes(input.result)) {
         throw new FeedbackError("INVALID_RESULT", "实践结果无效");
@@ -174,7 +208,8 @@ export function createFeedbackStore(options: FeedbackStoreOptions = {}): Feedbac
         result: input.result,
         environment: input.environment?.trim() || null,
         cost: input.cost?.trim() || null,
-        submittedAt: clock.now()
+        submittedAt: clock.now(),
+        verification: input.verification
       };
       const index = records.findIndex(
         (record) => record.userId === input.userId && record.cardId === input.cardId
@@ -207,7 +242,7 @@ export function createFeedbackStore(options: FeedbackStoreOptions = {}): Feedbac
     },
 
     snapshot() {
-      return { version: 1, records: structuredClone(records) };
+      return { version: 2, records: structuredClone(records) };
     }
   };
 }

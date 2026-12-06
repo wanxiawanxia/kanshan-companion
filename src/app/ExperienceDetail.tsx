@@ -34,6 +34,7 @@ interface ExperienceDetailProps {
     readonly result: PracticeResult;
     readonly environment: string | null;
     readonly cost: string | null;
+    readonly attested: boolean;
   }) => boolean;
   readonly onDraftChange: (value: string) => void;
 }
@@ -76,7 +77,8 @@ export function ExperienceDetail({
     const ok = onSubmitPractice({
       result,
       environment: environment.trim() || null,
-      cost: cost.trim() || null
+      cost: cost.trim() || null,
+      attested: true
     });
     setNotice(ok ? "实践记录已保存" : "未通过实践校验");
     if (ok) {
@@ -324,6 +326,9 @@ export function ExperienceDetail({
       <p className="tool-note">
         {practiceRecords.length} 条本地实践
         {latest ? ` · 最近：${RESULT_LABELS[latest.result]}` : ""}
+        {latest
+          ? ` · ${latest.verification === "TASK_VERIFIED" ? "任务已验证" : "用户自报"}`
+          : ""}
       </p>
 
       {feedbackText !== null ? (

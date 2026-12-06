@@ -21,6 +21,7 @@ function submission(overrides: Partial<PracticeSubmission> = {}): PracticeSubmis
     cardId: "card-axis",
     taskStatus: "SUCCEEDED",
     usedCardIds: ["card-axis"],
+    verification: "TASK_VERIFIED",
     result: "useful",
     environment: "Blender 4.3",
     cost: "约 2 分钟",
@@ -99,11 +100,14 @@ describe("T13a 实践反馈", () => {
     expect(restored.listByCard("card-axis")[0]?.result).toBe("partial");
   });
 
-  it("损坏或版本不符的快照被拒绝", () => {
-    expect(parseFeedbackSnapshot({ version: 2, records: [] })).toBeNull();
+  it("损坏或版本不符的快照被拒绝，旧记录迁移为用户自报", () => {
+    expect(parseFeedbackSnapshot({ version: 3, records: [] })).toBeNull();
     expect(parseFeedbackSnapshot({ version: 1, records: [{ cardId: 1 }] })).toBeNull();
+    expect(
+      parseFeedbackSnapshot({ version: 2, records: [{ feedbackId: "f1" }] })
+    ).toBeNull();
     expect(parseFeedbackSnapshot({ version: 1, records: [] })).toEqual({
-      version: 1,
+      version: 2,
       records: []
     });
   });
