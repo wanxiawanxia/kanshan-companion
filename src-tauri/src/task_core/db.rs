@@ -116,6 +116,11 @@ impl TaskDatabase {
     }
 
     #[cfg(test)]
+    pub(crate) fn execute_for_test(&self, sql: &str) {
+        self.lock().expect("db lock").execute_batch(sql).unwrap();
+    }
+
+    #[cfg(test)]
     fn connection(&self) -> MutexGuard<'_, Connection> {
         self.conn
             .lock()

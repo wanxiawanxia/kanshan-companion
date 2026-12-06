@@ -8,6 +8,10 @@ pub enum TaskErrorCode {
     StoreCorrupt,
     MigrationFailed,
     Busy,
+    NotFound,
+    EventConflict,
+    InvalidTransition,
+    InvalidInput,
 }
 
 impl TaskErrorCode {
@@ -17,6 +21,10 @@ impl TaskErrorCode {
             Self::StoreCorrupt => "TASK_STORE_CORRUPT",
             Self::MigrationFailed => "TASK_MIGRATION_FAILED",
             Self::Busy => "TASK_DB_BUSY",
+            Self::NotFound => "TASK_NOT_FOUND",
+            Self::EventConflict => "TASK_EVENT_CONFLICT",
+            Self::InvalidTransition => "TASK_INVALID_TRANSITION",
+            Self::InvalidInput => "TASK_INVALID_INPUT",
         }
     }
 
@@ -26,6 +34,10 @@ impl TaskErrorCode {
             Self::StoreCorrupt => "任务数据库已损坏，应用不会自动删除该文件",
             Self::MigrationFailed => "任务数据库迁移失败，请备份数据后检查版本",
             Self::Busy => "任务数据库正忙，请稍后重试",
+            Self::NotFound => "任务不存在或无权访问",
+            Self::EventConflict => "任务事件序号或标识冲突",
+            Self::InvalidTransition => "当前任务状态不允许该操作",
+            Self::InvalidInput => "任务参数无效",
         }
     }
 }
@@ -50,6 +62,22 @@ impl TaskError {
 
     pub fn migration_failed() -> Self {
         Self::new(TaskErrorCode::MigrationFailed)
+    }
+
+    pub fn not_found() -> Self {
+        Self::new(TaskErrorCode::NotFound)
+    }
+
+    pub fn event_conflict() -> Self {
+        Self::new(TaskErrorCode::EventConflict)
+    }
+
+    pub fn invalid_transition() -> Self {
+        Self::new(TaskErrorCode::InvalidTransition)
+    }
+
+    pub fn invalid_input() -> Self {
+        Self::new(TaskErrorCode::InvalidInput)
     }
 }
 
