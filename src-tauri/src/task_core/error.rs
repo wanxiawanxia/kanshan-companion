@@ -12,6 +12,9 @@ pub enum TaskErrorCode {
     EventConflict,
     InvalidTransition,
     InvalidInput,
+    OperationNotFound,
+    OperationConflict,
+    OperationInvalidTransition,
 }
 
 impl TaskErrorCode {
@@ -25,6 +28,9 @@ impl TaskErrorCode {
             Self::EventConflict => "TASK_EVENT_CONFLICT",
             Self::InvalidTransition => "TASK_INVALID_TRANSITION",
             Self::InvalidInput => "TASK_INVALID_INPUT",
+            Self::OperationNotFound => "OPERATION_NOT_FOUND",
+            Self::OperationConflict => "OPERATION_ID_CONFLICT",
+            Self::OperationInvalidTransition => "OPERATION_INVALID_TRANSITION",
         }
     }
 
@@ -38,6 +44,9 @@ impl TaskErrorCode {
             Self::EventConflict => "任务事件序号或标识冲突",
             Self::InvalidTransition => "当前任务状态不允许该操作",
             Self::InvalidInput => "任务参数无效",
+            Self::OperationNotFound => "操作记录不存在",
+            Self::OperationConflict => "操作身份或参数摘要冲突",
+            Self::OperationInvalidTransition => "当前操作状态不允许该操作",
         }
     }
 }
@@ -78,6 +87,18 @@ impl TaskError {
 
     pub fn invalid_input() -> Self {
         Self::new(TaskErrorCode::InvalidInput)
+    }
+
+    pub fn operation_not_found() -> Self {
+        Self::new(TaskErrorCode::OperationNotFound)
+    }
+
+    pub fn operation_conflict() -> Self {
+        Self::new(TaskErrorCode::OperationConflict)
+    }
+
+    pub fn operation_invalid_transition() -> Self {
+        Self::new(TaskErrorCode::OperationInvalidTransition)
     }
 }
 
