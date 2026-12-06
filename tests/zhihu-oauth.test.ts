@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  parseZhihuAuthorizeUrl,
   parseZhihuOAuthUser,
   parseZhihuOAuthView,
+  safeAuthorizeUrl,
   safeZhihuAvatar,
   zhihuOAuthErrorText
 } from "../src/zhihu/oauth";
@@ -52,12 +54,14 @@ describe("知乎登录状态解析", () => {
     ).toBeNull();
   });
 
-  it("keeps large uid as string and drops missing identity", () => {
+  it("keeps large uid as string and tolerates missing identity", () => {
     expect(parseZhihuOAuthUser({ uid: "969570047710216200" })?.uid).toBe(
       "969570047710216200"
     );
     expect(parseZhihuOAuthUser({ uid: 42 })?.uid).toBe("42");
-    expect(parseZhihuOAuthUser({ fullname: "无标识" })).toBeNull();
+    expect(parseZhihuOAuthUser({ fullname: "只有昵称" })?.uid).toBe("");
+    expect(parseZhihuOAuthUser({ headline: "只有简介" })?.headline).toBe("只有简介");
+    expect(parseZhihuOAuthUser({})).toBeNull();
     expect(parseZhihuOAuthUser({ uid: "" })).toBeNull();
   });
 
@@ -86,5 +90,24 @@ describe("知乎登录状态解析", () => {
     );
     expect(zhihuOAuthErrorText("端口被占用")).toBe("端口被占用");
     expect(zhihuOAuthErrorText(null)).toBe("知乎登录失败，请稍后再试");
+  });
+
+  it("accepts only the official authorize url", () => {
+    const authorize = parseZhihuAuthorizeUrl({
+      authorizeUrl:
+        "https://openapi.zhihu.com/authorize?redirect_uri=https%3A%2F%2Fexample.com%2Fcb&app_id=a&response_type=code"
+    });
+    expect(authorize).toContain("openapi.zhihu.com/authorize");
+    expect(parseZhihuAuthorizeUrl({ authorizeUrl: "http://openapi.zhihu.com/x" })).toBeNull();
+    expect(parseZhihuAuthorizeUrl({ authorizeUrl: "javascript:alert(1)" })).toBeNull();
+    expect(parseZhihuAuthorizeUrl({})).toBeNull();
+
+    expect(
+      safeAuthorizeUrl(
+        "https://openapi.zhihu.com/authorize?redirect_uri=https%3A%2F%2Fexample.com%2Fcb&app_id=a"
+      )
+    ).toContain("https://openapi.zhihu.com/authorize");
+    expect(safeAuthorizeUrl("https://evil.example/authorize")).toBe("");
+    expect(safeAuthorizeUrl("http://openapi.zhihu.com/authorize")).toBe("");
   });
 });

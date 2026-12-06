@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>看山 · 知乎授权回调</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #1b1a17;
+        --muted: #6b665d;
+        --line: #e6e0d6;
+        --bg: #f6f3ed;
+        --surface: #fffdf9;
+        --accent: #256b58;
+        --err: #b42318;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      }
+      main {
+        width: min(560px, 100%);
+        padding: 32px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--surface);
+        box-shadow: 0 10px 30px rgba(40, 34, 25, 0.1);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--muted);
+        line-height: 1.7;
+      }
+      .ok {
+        color: var(--accent);
+      }
+      .err {
+        color: var(--err);
+      }
+      .code {
+        margin: 16px 0;
+        padding: 14px;
+        border: 1px dashed var(--line);
+        border-radius: 10px;
+        background: #f1ede5;
+        font-family: "Cascadia Mono", Consolas, monospace;
+        font-size: 13px;
+        word-break: break-all;
+        user-select: all;
+        -webkit-user-select: all;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      button {
+        padding: 9px 14px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+        cursor: pointer;
+      }
+      button.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: #fff;
+      }
+      .hint {
+        margin-top: 16px;
+        font-size: 13px;
+      }
+      ol {
+        margin: 8px 0 0;
+        padding-left: 20px;
+        color: var(--muted);
+        line-height: 1.8;
+      }
+      footer {
+        margin-top: 20px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">知乎授权回调</h1>
+      <p id="subtitle">正在读取授权结果…</p>
+      <div class="code" id="code" hidden></div>
+      <div class="actions" id="actions" hidden>
+        <button class="primary" id="copy-code" type="button">复制授权码</button>
+        <button id="copy-url" type="button">复制完整回调地址</button>
+      </div>
+      <div class="hint" id="hint" hidden>
+        <strong>接下来：</strong>
+        <ol>
+          <li>回到「看山·共进」工作台 → 设置 → 知乎。</li>
+          <li>把授权码（或整段回调地址）粘贴到「授权码或完整回调地址」。</li>
+          <li>点「完成登录」，看到昵称和头像即成功。</li>
+        </ol>
+      </div>
+      <p id="fallback" class="hint" hidden></p>
+      <footer>这个页面是纯静态回调页，不保存授权码、不向第三方发送数据。授权码短期有效，用完即弃。</footer>
+    </main>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var code = params.get("authorization_code") || params.get("code") || "";
+        var error = params.get("error") || params.get("error_description") || "";
+        var title = document.getElementById("title");
+        var subtitle = document.getElementById("subtitle");
+        var codeBox = document.getElementById("code");
+        var actions = document.getElementById("actions");
+        var hint = document.getElementById("hint");
+        var fallback = document.getElementById("fallback");
+
+        function copyText(text, done) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(
+              function () {
+                done(true);
+              },
+              function () {
+                done(false);
+              }
+            );
+            return;
+          }
+          done(false);
+        }
+
+        function showToast(message) {
+          fallback.hidden = false;
+          fallback.textContent = message;
+        }
+
+        if (code) {
+          title.textContent = "知乎授权成功";
+          subtitle.textContent = "把下面的授权码带回看山，完成登录。";
+          codeBox.hidden = false;
+          codeBox.textContent = code;
+          actions.hidden = false;
+          hint.hidden = false;
+          document.getElementById("copy-code").addEventListener("click", function () {
+            copyText(code, function (ok) {
+              showToast(ok ? "授权码已复制。" : "复制失败，请手动选中上面的授权码复制。");
+            });
+          });
+          document.getElementById("copy-url").addEventListener("click", function () {
+            copyText(window.location.href, function (ok) {
+              showToast(
+                ok
+                  ? "完整回调地址已复制，可直接粘贴到看山。"
+                  : "复制失败，请手动选中地址栏整段地址复制。"
+              );
+            });
+          });
+          return;
+        }
+
+        title.textContent = "没有收到授权码";
+        subtitle.className = "err";
+        subtitle.textContent = error
+          ? "知乎返回：" + error
+          : "回调地址里没有 authorization_code，可能是授权被取消或链接不完整。";
+        fallback.hidden = false;
+        fallback.textContent = "请回到看山重新发起授权；如果反复失败，检查赛事页面登记的回调地址是否与设置里完全一致。";
+      })();
+    </script>
+  </body>
+</html>

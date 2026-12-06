@@ -4,7 +4,6 @@ use serde_json::Value;
 use crate::error::{AppError, AppResult};
 
 pub const AUTHORIZE_URL: &str = "https://openapi.zhihu.com/authorize";
-pub const DEFAULT_REDIRECT_URI: &str = "http://127.0.0.1:53682/callback";
 
 /// 授权用户基础信息；只有界面需要的公开字段，不含邮箱、手机号与令牌。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -22,6 +21,14 @@ pub fn auth_required() -> AppError {
 
 pub fn upstream_error(message: impl Into<String>) -> AppError {
     AppError::new("ZHIHU_OAUTH_UPSTREAM", message)
+}
+
+fn config_error(message: &str) -> AppError {
+    AppError::new("ZHIHU_OAUTH_CONFIG", message)
+}
+
+fn code_error(message: &str) -> AppError {
+    AppError::new("ZHIHU_OAUTH_CODE_INVALID", message)
 }
 
 const HEX: [u8; 16] = *b"0123456789ABCDEF";
@@ -101,34 +108,55 @@ pub fn build_authorize_url(app_id: &str, redirect_uri: &str) -> String {
     )
 }
 
-/// 从 HTTP 请求头解析出 GET 目标；非 GET 或缺少目标时返回 None。
-pub fn request_target(head: &str) -> Option<String> {
-    let line = head.lines().next()?.trim_end();
-    let mut parts = line.split_whitespace();
-    let method = parts.next()?;
-    let target = parts.next()?;
-    if !method.eq_ignore_ascii_case("GET") || !target.starts_with('/') {
-        return None;
+/// 赛事平台只接受公网回调，这里拒绝明文、本机与应用内嵌地址。
+pub fn validate_public_redirect(raw: &str) -> AppResult<reqwest::Url> {
+    let value = raw.trim();
+    if value.is_empty() || value.len() > 2048 {
+        return Err(config_error("知乎回调地址必须是公网 https 地址"));
     }
-    Some(target.to_string())
+    let invalid = || config_error("知乎回调地址必须是公网 https 地址");
+    let url = reqwest::Url::parse(value).map_err(|_| invalid())?;
+    let host = url.host_str().ok_or_else(invalid)?;
+    let local_host = host.eq_ignore_ascii_case("localhost")
+        || host == "127.0.0.1"
+        || host == "::1"
+        || host.ends_with(".local");
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !host.contains('.')
+        || local_host
+    {
+        return Err(invalid());
+    }
+    Ok(url)
 }
 
-pub fn request_path(target: &str) -> &str {
-    target.split('?').next().unwrap_or("/")
+fn looks_like_callback(raw: &str) -> bool {
+    raw.starts_with("http://")
+        || raw.starts_with("https://")
+        || raw.starts_with("authorization_code=")
+        || raw.starts_with("code=")
 }
 
-/// 优先取当前实测的 `authorization_code`，兼容旧协议的 `code`。
-pub fn callback_code(target: &str) -> Option<String> {
-    let (_, query) = target.split_once('?')?;
+fn extract_query_code(value: &str) -> Option<String> {
+    let query = if value.starts_with("http://") || value.starts_with("https://") {
+        value.split_once('?').map(|(_, rest)| rest)?
+    } else {
+        value
+    };
+    let query = query.split('#').next().unwrap_or(query);
     let mut legacy = None;
     for pair in query.split('&') {
-        let Some((key, value)) = pair.split_once('=') else {
+        let Some((key, raw)) = pair.split_once('=') else {
             continue;
         };
-        if value.is_empty() {
+        if raw.is_empty() {
             continue;
         }
-        let decoded = percent_decode(value);
+        let decoded = percent_decode(raw);
         if key == "authorization_code" {
             return Some(decoded);
         }
@@ -139,21 +167,29 @@ pub fn callback_code(target: &str) -> Option<String> {
     legacy
 }
 
-/// 回调地址只允许固定本机回环地址，且不带查询串或片段，便于逐字比对登记值。
-pub fn validate_loopback_redirect(raw: &str) -> AppResult<reqwest::Url> {
-    let invalid = || AppError::new("ZHIHU_OAUTH_CONFIG", "知乎回调地址无效");
-    let url = reqwest::Url::parse(raw.trim()).map_err(|_| invalid())?;
-    if url.scheme() != "http"
-        || url.host_str() != Some("127.0.0.1")
-        || url.port().is_none()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return Err(invalid());
+/// 允许粘贴纯授权码，也允许直接粘贴带授权码的完整回调地址。
+pub fn normalize_code(raw: &str) -> AppResult<String> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Err(code_error("请粘贴知乎授权码"));
     }
-    Ok(url)
+    if value.len() > 4096 {
+        return Err(code_error("授权码过长，请检查是否粘贴了错误内容"));
+    }
+    let candidate = if looks_like_callback(value) {
+        extract_query_code(value)
+            .ok_or_else(|| code_error("没有从回调地址中找到授权码"))?
+    } else {
+        value.to_string()
+    };
+    let code = candidate.trim();
+    if code.is_empty() {
+        return Err(code_error("授权码为空，请重新复制"));
+    }
+    if code.len() > 2048 || code.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+        return Err(code_error("授权码格式无效"));
+    }
+    Ok(code.to_string())
 }
 
 fn error_code(body: &Value) -> Option<i64> {
@@ -172,9 +208,12 @@ fn message_of(body: &Value) -> String {
 }
 
 pub fn parse_token(body: &Value) -> AppResult<String> {
-    if let Some(token) = body.get("access_token").and_then(Value::as_str) {
-        if !token.trim().is_empty() {
-            return Ok(token.to_string());
+    let candidates = [Some(body), body.get("data"), body.get("Data")];
+    for candidate in candidates.into_iter().flatten() {
+        if let Some(token) = candidate.get("access_token").and_then(Value::as_str) {
+            if !token.trim().is_empty() {
+                return Ok(token.to_string());
+            }
         }
     }
     Err(match error_code(body) {
@@ -219,7 +258,12 @@ pub fn parse_user(body: &Value) -> AppResult<ZhihuOAuthUser> {
             });
         }
     }
-    let object = body.get("data").filter(|value| value.is_object()).unwrap_or(body);
+    let object = body
+        .get("data")
+        .filter(|value| value.is_object())
+        .or_else(|| body.get("Data").filter(|value| value.is_object()))
+        .unwrap_or(body);
+    // 官方 Skill 明确 `/user` 没有正式响应结构，字段可能缺失或改名，这里做兼容读取。
     let uid = object
         .get("uid")
         .and_then(value_id)
@@ -230,27 +274,31 @@ pub fn parse_user(body: &Value) -> AppResult<ZhihuOAuthUser> {
                 .filter(|value| !value.is_empty())
                 .map(str::to_string)
         })
-        .ok_or_else(|| upstream_error("知乎用户信息缺少用户标识"))?;
-    let fullname = object
-        .get("fullname")
-        .or_else(|| object.get("name"))
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let headline = object
-        .get("headline")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let avatar_url = object
-        .get("avatar_path")
-        .or_else(|| object.get("avatar_url"))
+        .unwrap_or_default();
+    let fullname = first_text(object, &["fullname", "Fullname", "FullName", "name"]);
+    let headline = first_text(object, &["headline", "Headline"]);
+    let avatar_url = first_value(object, &["avatar_path", "avatar_url", "AvatarUrl", "avatar"])
         .and_then(safe_avatar)
         .unwrap_or_default();
+    if uid.is_empty() && fullname.is_empty() && avatar_url.is_empty() && headline.is_empty() {
+        return Err(upstream_error("知乎用户信息缺少必要字段"));
+    }
     Ok(ZhihuOAuthUser {
         uid,
         fullname,
         headline,
         avatar_url,
     })
+}
+
+fn first_value<'a>(object: &'a Value, keys: &[&str]) -> Option<&'a Value> {
+    keys.iter().find_map(|key| object.get(*key))
+}
+
+fn first_text(object: &Value, keys: &[&str]) -> String {
+    keys.iter()
+        .find_map(|key| object.get(*key).and_then(Value::as_str))
+        .filter(|text| !text.is_empty())
+        .unwrap_or_default()
+        .to_string()
 }

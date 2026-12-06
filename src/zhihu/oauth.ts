@@ -50,13 +50,12 @@ export function parseZhihuOAuthUser(value: unknown): ZhihuOAuthUser | null {
       : typeof value.uid === "number" && Number.isFinite(value.uid)
         ? String(value.uid)
         : "";
-  if (!uid) return null;
-  return {
-    uid,
-    fullname: text(value.fullname),
-    headline: text(value.headline),
-    avatarUrl: safeZhihuAvatar(text(value.avatarUrl))
-  };
+  const fullname = text(value.fullname);
+  const headline = text(value.headline);
+  const avatarUrl = safeZhihuAvatar(text(value.avatarUrl));
+  // 官方 `/user` 没有正式响应结构，可能缺用户标识；只要有一个可展示字段就接收。
+  if (!uid && !fullname && !headline && !avatarUrl) return null;
+  return { uid, fullname, headline, avatarUrl };
 }
 
 export function parseZhihuOAuthView(value: unknown): ZhihuOAuthView | null {
@@ -77,6 +76,23 @@ export function parseZhihuOAuthView(value: unknown): ZhihuOAuthView | null {
     appId: text(value.appId),
     user: parseZhihuOAuthUser(value.user)
   };
+}
+
+export function parseZhihuAuthorizeUrl(value: unknown): string | null {
+  if (!isRecord(value) || typeof value.authorizeUrl !== "string") return null;
+  const url = value.authorizeUrl;
+  return url.startsWith("https://") && url.length <= 4096 ? url : null;
+}
+
+/** 只允许把知乎官方授权域名交给系统浏览器，防止任意链接被当作授权入口。 */
+export function safeAuthorizeUrl(raw: string): string {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.hostname !== "openapi.zhihu.com") return "";
+    return url.toString();
+  } catch {
+    return "";
+  }
 }
 
 /** 本地核心返回 { code, message } 结构，这里统一成可展示的中文文案。 */
@@ -103,8 +119,12 @@ export function getZhihuOAuthStatus(): Promise<ZhihuOAuthView> {
   return invokeView("zhihu_oauth_status");
 }
 
-export function saveZhihuOAuthApp(appId: string, appKey: string): Promise<ZhihuOAuthView> {
-  return invokeView("save_zhihu_oauth_app", { appId, appKey });
+export function saveZhihuOAuthApp(
+  appId: string,
+  appKey: string,
+  redirectUri: string
+): Promise<ZhihuOAuthView> {
+  return invokeView("save_zhihu_oauth_app", { appId, appKey, redirectUri });
 }
 
 export function clearZhihuOAuthApp(): Promise<ZhihuOAuthView> {
@@ -115,8 +135,17 @@ export function logoutZhihuOAuth(): Promise<ZhihuOAuthView> {
   return invokeView("zhihu_oauth_logout");
 }
 
-export async function startZhihuOAuthLogin(): Promise<ZhihuOAuthUser> {
-  const value = await invoke<unknown>("zhihu_oauth_login");
+/** 打开系统浏览器进入知乎授权页，返回授权地址供「浏览器没打开」时兜底。 */
+export async function beginZhihuOAuth(): Promise<string> {
+  const value = await invoke<unknown>("zhihu_oauth_begin");
+  const authorizeUrl = parseZhihuAuthorizeUrl(value);
+  if (!authorizeUrl) throw new Error("知乎授权链接格式无效");
+  return authorizeUrl;
+}
+
+/** 用授权码或完整回调地址完成登录；令牌只在本地核心保存。 */
+export async function completeZhihuOAuth(code: string): Promise<ZhihuOAuthUser> {
+  const value = await invoke<unknown>("zhihu_oauth_complete", { code });
   const user = parseZhihuOAuthUser(value);
   if (!user) throw new Error("知乎用户信息格式无效");
   return user;
