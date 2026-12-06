@@ -4,8 +4,10 @@ import {
   parseTaskEvent,
   parseTaskList,
   parseTaskMutation,
+  parseReadOnlyExecution,
   parseTaskPlan,
   parseTaskView,
+  type ReadOnlyExecutionView,
   type TaskEventView,
   type TaskMutationView,
   type TaskPlan,
@@ -95,6 +97,16 @@ export async function generateTaskPlan(taskId: string): Promise<TaskPlan> {
       await invoke<unknown>("task_generate_plan", { taskId })
     );
     if (!result) throw new TaskApiError("INVALID_PLAN", "任务计划格式无效");
+    return result;
+  });
+}
+
+export async function executeReadOnlyPlan(taskId: string): Promise<ReadOnlyExecutionView> {
+  return guard(async () => {
+    const result = parseReadOnlyExecution(
+      await invoke<unknown>("task_execute_readonly", { taskId })
+    );
+    if (!result) throw new TaskApiError("INVALID_EXECUTION", "只读执行结果格式无效");
     return result;
   });
 }

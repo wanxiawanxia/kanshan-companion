@@ -89,6 +89,7 @@ pub fn run() {
             task_core::commands::task_list,
             task_core::commands::task_events,
             task_core::commands::task_generate_plan,
+            task_core::commands::task_execute_readonly,
             task_core::commands::task_start_preflight,
             task_core::commands::task_request_cancel,
             task_core::commands::task_retry,
