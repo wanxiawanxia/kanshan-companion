@@ -27,9 +27,13 @@ interface ExperienceDetailProps {
   readonly table: Roundtable | null;
   readonly adopted: boolean;
   readonly practiced: boolean;
+  readonly tableConfirmed: boolean;
+  readonly tableFavorite: boolean;
   readonly practiceRecords: readonly PracticeFeedback[];
   readonly draft: string | null;
   readonly onToggleAdopt: () => void;
+  readonly onConfirmTable: () => boolean;
+  readonly onToggleFavorite: () => boolean;
   readonly onSubmitPractice: (input: {
     readonly result: PracticeResult;
     readonly environment: string | null;
@@ -44,9 +48,13 @@ export function ExperienceDetail({
   table,
   adopted,
   practiced,
+  tableConfirmed,
+  tableFavorite,
   practiceRecords,
   draft,
   onToggleAdopt,
+  onConfirmTable,
+  onToggleFavorite,
   onSubmitPractice,
   onDraftChange
 }: ExperienceDetailProps) {
@@ -180,6 +188,9 @@ export function ExperienceDetail({
           </span>
         </div>
         <span className="tool-tag">{modeLabel(view)}</span>
+        {table ? (
+          <span className="tool-tag">{tableConfirmed ? "已确认圆桌" : "草稿圆桌"}</span>
+        ) : null}
         {seat.author?.verified === true ? null : (
           <span className="tool-tag warn">未取得本人确认</span>
         )}
@@ -228,6 +239,32 @@ export function ExperienceDetail({
       ) : null}
 
       <div className="tool-actions">
+        {table && !tableConfirmed ? (
+          <button
+            type="button"
+            className="tool-btn primary"
+            onClick={() => {
+              setNotice(
+                onConfirmTable()
+                  ? "圆桌已确认"
+                  : "至少需要 3 条可核验来源才能确认"
+              );
+            }}
+          >
+            确认圆桌
+          </button>
+        ) : null}
+        {table && tableConfirmed ? (
+          <button
+            type="button"
+            className="tool-btn"
+            onClick={() => {
+              setNotice(onToggleFavorite() ? "收藏状态已更新" : "收藏失败");
+            }}
+          >
+            {tableFavorite ? "取消收藏" : "收藏"}
+          </button>
+        ) : null}
         <button
           type="button"
           className={`tool-btn ${adopted ? "" : "primary"}`}

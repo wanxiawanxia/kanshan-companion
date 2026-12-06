@@ -24,32 +24,49 @@ const EMPTY_ONBOARDING: OnboardingSnapshot = {
   hints: [],
   startedAt: null
 };
+const EMPTY_ROUNDTABLES: RoundtableSnapshot = {
+  confirmed: [],
+  favorites: []
+};
+
+export interface RoundtableSnapshot {
+  readonly confirmed: readonly string[];
+  readonly favorites: readonly string[];
+}
 
 export interface StoredWorkspaceState {
-  readonly version: 4;
+  readonly version: 5;
   readonly adopted: readonly string[];
   readonly feedback: FeedbackSnapshot;
   readonly drafts: Readonly<Record<string, string>>;
   readonly legacyDraft: string | null;
   readonly memory: MemorySnapshot;
   readonly onboarding: OnboardingSnapshot;
+  readonly roundtables: RoundtableSnapshot;
 }
 
 export type WorkspacePatch = Partial<
   Pick<
     StoredWorkspaceState,
-    "adopted" | "feedback" | "drafts" | "legacyDraft" | "memory" | "onboarding"
+    | "adopted"
+    | "feedback"
+    | "drafts"
+    | "legacyDraft"
+    | "memory"
+    | "onboarding"
+    | "roundtables"
   >
 >;
 
 export const DEFAULT_WORKSPACE_STATE: StoredWorkspaceState = {
-  version: 4,
+  version: 5,
   adopted: [],
   feedback: { version: 2, records: [] },
   drafts: {},
   legacyDraft: null,
   memory: EMPTY_MEMORY,
-  onboarding: EMPTY_ONBOARDING
+  onboarding: EMPTY_ONBOARDING,
+  roundtables: EMPTY_ROUNDTABLES
 };
 
 export interface LoadWorkspaceOptions {
@@ -138,13 +155,31 @@ function migrateCardIds(
   };
 }
 
+function parseStringArray(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+    return null;
+  }
+  return [...new Set(value)];
+}
+
+function parseRoundtableSnapshot(value: unknown): RoundtableSnapshot {
+  if (!isRecord(value)) return EMPTY_ROUNDTABLES;
+  const confirmed = parseStringArray(value.confirmed) ?? [];
+  const favorites = parseStringArray(value.favorites) ?? [];
+  return { confirmed, favorites };
+}
+
 function parseState(
   value: unknown,
   options: LoadWorkspaceOptions
 ): StoredWorkspaceState | null {
   if (
     !isRecord(value) ||
-    (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4)
+    (value.version !== 1 &&
+      value.version !== 2 &&
+      value.version !== 3 &&
+      value.version !== 4 &&
+      value.version !== 5)
   ) {
     return null;
   }
@@ -157,26 +192,33 @@ function parseState(
     return null;
   }
 
-  const drafts = value.version === 4 ? parseDrafts(value.drafts) : {};
-  const rawLegacyDraft = value.version === 4 ? value.legacyDraft : value.draft;
+  const drafts =
+    value.version === 4 || value.version === 5 ? parseDrafts(value.drafts) : {};
+  const rawLegacyDraft =
+    value.version === 4 || value.version === 5 ? value.legacyDraft : value.draft;
   const legacyDraft =
     rawLegacyDraft === null || rawLegacyDraft === undefined
       ? null
       : typeof rawLegacyDraft === "string"
         ? rawLegacyDraft
         : null;
-  if (value.version === 4 && value.legacyDraft !== null && typeof value.legacyDraft !== "string") {
+  if (
+    (value.version === 4 || value.version === 5) &&
+    value.legacyDraft !== null &&
+    typeof value.legacyDraft !== "string"
+  ) {
     return null;
   }
 
   const state: StoredWorkspaceState = {
-    version: 4,
+    version: 5,
     adopted: adopted as string[],
     feedback,
     drafts,
     legacyDraft,
     memory: parseMemorySnapshot(value.memory) ?? EMPTY_MEMORY,
-    onboarding: parseOnboardingSnapshot(value.onboarding) ?? EMPTY_ONBOARDING
+    onboarding: parseOnboardingSnapshot(value.onboarding) ?? EMPTY_ONBOARDING,
+    roundtables: parseRoundtableSnapshot(value.roundtables)
   };
   return migrateCardIds(state, options);
 }

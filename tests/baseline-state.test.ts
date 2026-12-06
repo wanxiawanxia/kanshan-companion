@@ -136,7 +136,7 @@ describe("baseline state identity", () => {
 
     const loaded = loadWorkspaceState(storage, { legacyCardIds: SOURCE_IDS });
     const stableId = SOURCE_IDS[0]!;
-    expect(loaded.version).toBe(4);
+    expect(loaded.version).toBe(5);
     expect(loaded.adopted).toEqual([stableId]);
     expect(loaded.feedback.records[0]?.cardId).toBe(stableId);
     expect(loaded.memory.items[0]?.factKey).toBe(`practice.${stableId}`);

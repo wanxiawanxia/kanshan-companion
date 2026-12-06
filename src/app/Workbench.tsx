@@ -247,8 +247,24 @@ export function Workbench() {
           table={ws.workspace?.table ?? null}
           adopted={selected ? ws.adopted.includes(selected.id) : false}
           practiced={selected ? ws.practiced.includes(selected.id) : false}
+          tableConfirmed={
+            ws.workspace?.table
+              ? ws.roundtables.confirmed.includes(ws.workspace.table.id)
+              : false
+          }
+          tableFavorite={
+            ws.workspace?.table
+              ? ws.roundtables.favorites.includes(ws.workspace.table.id)
+              : false
+          }
           practiceRecords={selected ? ws.listPractice(selected.id) : []}
           draft={selected ? draftForCard(ws.drafts, selected.id) : null}
+          onConfirmTable={() =>
+            ws.workspace?.table ? ws.confirmTable(ws.workspace.table.id) : false
+          }
+          onToggleFavorite={() =>
+            ws.workspace?.table ? ws.toggleFavorite(ws.workspace.table.id) : false
+          }
           onToggleAdopt={() => {
             if (selected) ws.toggleAdopt(selected.id);
           }}

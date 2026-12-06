@@ -70,17 +70,23 @@ describe("工作台本地存储", () => {
     const feedback = sampleFeedback();
     expect(
       saveWorkspaceState(storage, {
-        version: 4,
+        version: 5,
         adopted: ["demo-card-1"],
         feedback: { version: 2, records: [feedback] },
         drafts: { "demo-card-1": "# 草稿" },
         legacyDraft: null,
         memory: sampleMemory(),
-        onboarding: sampleOnboarding()
+        onboarding: sampleOnboarding(),
+        roundtables: {
+          confirmed: ["draft:Blender"],
+          favorites: ["draft:Blender"]
+        }
       })
     ).toBe(true);
     const loaded = loadWorkspaceState(storage);
     expect(loaded.adopted).toEqual(["demo-card-1"]);
+    expect(loaded.roundtables.confirmed).toEqual(["draft:Blender"]);
+    expect(loaded.roundtables.favorites).toEqual(["draft:Blender"]);
     expect(loaded.feedback.records).toHaveLength(1);
     expect(loaded.drafts["demo-card-1"]).toBe("# 草稿");
     expect(loaded.memory.items).toHaveLength(1);
@@ -106,7 +112,7 @@ describe("工作台本地存储", () => {
       })
     );
     const loaded = loadWorkspaceState(storage);
-    expect(loaded.version).toBe(4);
+    expect(loaded.version).toBe(5);
     expect(loaded.adopted).toEqual([]);
     expect(loaded.feedback.records).toHaveLength(1);
     expect(loaded.legacyDraft).toBe("# 旧草稿");
@@ -123,7 +129,7 @@ describe("工作台本地存储", () => {
     storage.setItem(
       "kanshan.workspace.v1",
       JSON.stringify({
-        version: 5,
+        version: 6,
         adopted: [],
         feedback: { version: 2, records: [] },
         drafts: {},
