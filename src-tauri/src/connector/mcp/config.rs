@@ -63,10 +63,31 @@ pub fn load_config(path: &Path) -> Result<McpConfig, McpError> {
         return Ok(McpConfig::default());
     }
     let text = std::fs::read_to_string(path).map_err(|_| invalid("无法读取服务配置"))?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let config: McpConfig =
-        serde_json::from_str(&text).map_err(|_| invalid("服务配置格式无效"))?;
+        serde_json::from_str(text).map_err(|_| invalid("服务配置格式无效"))?;
     validate(&config)?;
     Ok(config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn loads_config_with_utf8_bom() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("kanshan-mcp-bom-{stamp}.json"));
+        let body = r#"{"servers":[{"id":"demo","name":"Demo","command":"node","args":[],"env":{},"enabled":false,"allowed_tools":[]}]}"#;
+        std::fs::write(&path, format!("\u{feff}{body}")).unwrap();
+        let config = load_config(&path).unwrap();
+        assert_eq!(config.servers.len(), 1);
+        std::fs::remove_file(path).unwrap();
+    }
 }
 
 pub fn save_config(path: &Path, config: &McpConfig) -> Result<(), McpError> {
