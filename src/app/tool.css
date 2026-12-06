@@ -312,6 +312,7 @@ html {
 
 .ask-recent {
   margin-top: 34px;
+  scroll-margin-top: 12px;
 }
 
 .ask-index {

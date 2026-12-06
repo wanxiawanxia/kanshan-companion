@@ -186,6 +186,7 @@ export function Workbench() {
           liveLoading={ws.liveLoading}
           liveError={ws.liveError}
           liveNotice={ws.liveNotice}
+          liveVersion={ws.liveVersion}
           onInterest={(interest) => memory.propose(interestFact(interest))}
           onExample={(question) => handleQueryChange(question)}
           onSelectExperience={(id) => {

@@ -53,6 +53,8 @@ export interface WorkspaceView {
   readonly liveLoading: boolean;
   readonly liveError: string | null;
   readonly liveNotice: string | null;
+  /** 每次实时检索成功自增，用于触发界面滚动等一次性反馈。 */
+  readonly liveVersion: number;
   readonly searchLive: (query: string) => Promise<void>;
   readonly toggleAdopt: (id: string) => void;
   readonly submitPractice: (input: PracticeInput) => boolean;
@@ -99,6 +101,7 @@ export function useWorkspaceState(): WorkspaceView {
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
+  const [liveVersion, setLiveVersion] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -140,6 +143,7 @@ export function useWorkspaceState(): WorkspaceView {
       setWorkspace(next);
       setLoadError(false);
       setLiveNotice(liveSearchNotice(buildToolItems(next).length));
+      setLiveVersion((current) => current + 1);
     } catch (caught) {
       setLiveError(caught instanceof Error ? caught.message : "知乎实时检索失败");
     } finally {
@@ -342,6 +346,7 @@ export function useWorkspaceState(): WorkspaceView {
     liveLoading,
     liveError,
     liveNotice,
+    liveVersion,
     searchLive,
     toggleAdopt,
     submitPractice,

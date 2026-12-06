@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import helloUrl from "../shell/assets/kanshan/static/hello.png";
 import type { LiveChatView } from "../chat/useLiveChat";
 import type { MemoryRecallHit } from "../memory";
@@ -36,6 +38,7 @@ interface AskPageProps {
   readonly liveLoading: boolean;
   readonly liveError: string | null;
   readonly liveNotice: string | null;
+  readonly liveVersion: number;
   readonly onInterest: (interest: string) => void;
   readonly onExample: (question: string) => void;
   readonly onSelectExperience: (id: string) => void;
@@ -72,6 +75,7 @@ export function AskPage({
   liveLoading,
   liveError,
   liveNotice,
+  liveVersion,
   onInterest,
   onExample,
   onSelectExperience,
@@ -85,6 +89,24 @@ export function AskPage({
   taskPlan,
   taskExecution
 }: AskPageProps) {
+  const recentRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (liveVersion <= 0) return;
+    const node = recentRef.current;
+    if (!node) return;
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frame = window.requestAnimationFrame(() => {
+      node.scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "start"
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [liveVersion]);
+
   return (
     <main className="ask-page">
       <div className="ask-hero">
@@ -126,7 +148,7 @@ export function AskPage({
       />
 
       {items.length > 0 ? (
-        <section className="ask-recent" aria-label="最近经验">
+        <section className="ask-recent" aria-label="最近经验" ref={recentRef}>
           <div className="ask-section-head">
             <h2>最近经验</h2>
             <span>来自当前工作台 · {items.length} 条</span>
