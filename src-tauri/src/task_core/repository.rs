@@ -99,6 +99,19 @@ pub fn get_task(db: &TaskDatabase, task_id: &str) -> TaskResult<TaskRecord> {
     get_task_with_conn(&conn, task_id)?.ok_or_else(TaskError::not_found)
 }
 
+pub(crate) fn find_by_idempotency_key_with_conn(
+    conn: &Connection,
+    key: &str,
+) -> TaskResult<Option<TaskRecord>> {
+    conn.query_row(
+        &format!("SELECT {TASK_COLUMNS} FROM tasks WHERE idempotency_key = ?1"),
+        [key],
+        map_task_row,
+    )
+    .optional()
+    .map_err(TaskError::from)
+}
+
 pub fn list_tasks_by_session(db: &TaskDatabase, session_id: &str) -> TaskResult<Vec<TaskRecord>> {
     let conn = db.lock()?;
     let mut statement = conn
@@ -116,11 +129,33 @@ pub fn list_tasks_by_session(db: &TaskDatabase, session_id: &str) -> TaskResult<
     Ok(tasks)
 }
 
-pub fn create_task(db: &TaskDatabase, task: NewTask) -> TaskResult<TaskRecord> {
+pub fn list_all_tasks(db: &TaskDatabase) -> TaskResult<Vec<TaskRecord>> {
+    let conn = db.lock()?;
+    let mut statement = conn
+        .prepare(&format!(
+            "SELECT {TASK_COLUMNS} FROM tasks ORDER BY created_at, task_id"
+        ))
+        .map_err(TaskError::from)?;
+    let rows = statement
+        .query_map([], map_task_row)
+        .map_err(TaskError::from)?;
+    let mut tasks = Vec::new();
+    for row in rows {
+        tasks.push(row.map_err(TaskError::from)?);
+    }
+    Ok(tasks)
+}
+
+pub fn create_task_idempotent(db: &TaskDatabase, task: NewTask) -> TaskResult<(TaskRecord, bool)> {
     let mut conn = db.lock()?;
     let transaction = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(TaskError::from)?;
+
+    if let Some(existing) = find_by_idempotency_key_with_conn(&transaction, &task.idempotency_key)?
+    {
+        return Ok((existing, false));
+    }
 
     transaction
         .execute(
@@ -168,5 +203,9 @@ pub fn create_task(db: &TaskDatabase, task: NewTask) -> TaskResult<TaskRecord> {
         .map_err(TaskError::from)?;
     transaction.commit().map_err(TaskError::from)?;
     drop(conn);
-    get_task(db, &task.task_id)
+    Ok((get_task(db, &task.task_id)?, true))
+}
+
+pub fn create_task(db: &TaskDatabase, task: NewTask) -> TaskResult<TaskRecord> {
+    create_task_idempotent(db, task).map(|(record, _)| record)
 }

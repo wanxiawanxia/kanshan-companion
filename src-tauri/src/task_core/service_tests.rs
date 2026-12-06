@@ -1,0 +1,154 @@
+use std::sync::{Arc, Barrier};
+
+use crate::task_core::events::list_events;
+use crate::task_core::repository::get_task;
+use crate::task_core::status::TaskStatus;
+use crate::task_core::test_support::{cleanup_database, temp_database_path};
+use crate::task_core::{EscalationInput, TaskDatabase, TaskService};
+
+fn service(label: &str) -> (Arc<TaskDatabase>, TaskService, std::path::PathBuf) {
+    let path = temp_database_path(label);
+    let db = Arc::new(TaskDatabase::open(&path).unwrap());
+    let service = TaskService::new(Arc::clone(&db));
+    (db, service, path)
+}
+
+fn input(message_id: &str) -> EscalationInput {
+    EscalationInput {
+        session_id: "session-1".into(),
+        message_id: message_id.into(),
+        module_version: "v1".into(),
+        project_id: None,
+        mode: "workbench".into(),
+    }
+}
+
+#[test]
+fn repeated_escalation_returns_same_task() {
+    let (db, service, path) = service("idempotent");
+    let first = service.create_or_get(input("message-1")).unwrap();
+    let second = service.create_or_get(input("message-1")).unwrap();
+    assert!(first.1);
+    assert!(!second.1);
+    assert_eq!(first.0.task_id, second.0.task_id);
+    assert_eq!(service.list_by_session("session-1").unwrap().len(), 1);
+
+    let other = service.create_or_get(input("message-2")).unwrap();
+    assert!(other.1);
+    assert_ne!(first.0.task_id, other.0.task_id);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
+fn concurrent_escalations_create_only_one_task() {
+    let (db, service, path) = service("concurrent");
+    let service = Arc::new(service);
+    let barrier = Arc::new(Barrier::new(6));
+    let mut handles = Vec::new();
+    for _ in 0..6 {
+        let service = Arc::clone(&service);
+        let barrier = Arc::clone(&barrier);
+        handles.push(std::thread::spawn(move || {
+            barrier.wait();
+            service
+                .create_or_get(input("message-concurrent"))
+                .unwrap()
+                .0
+                .task_id
+        }));
+    }
+    let ids: Vec<String> = handles
+        .into_iter()
+        .map(|handle| handle.join().unwrap())
+        .collect();
+    assert!(ids.iter().all(|id| id == &ids[0]));
+    assert_eq!(service.list_by_session("session-1").unwrap().len(), 1);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
+fn cancellation_requires_confirmation_and_terminal_state_rejects_events() {
+    let (db, service, path) = service("cancel");
+    let (task, _) = service.create_or_get(input("message-cancel")).unwrap();
+    let task_id = task.task_id;
+    service
+        .transition(&task_id, TaskStatus::Preflight, None)
+        .unwrap();
+    service
+        .transition(&task_id, TaskStatus::Queued, None)
+        .unwrap();
+    service
+        .transition(&task_id, TaskStatus::Running, None)
+        .unwrap();
+    service.request_cancel(&task_id).unwrap();
+    let error = service.confirm_cancelled(&task_id, false).unwrap_err();
+    assert_eq!(error.code(), "TASK_INVALID_TRANSITION");
+    let cancelled = service.confirm_cancelled(&task_id, true).unwrap();
+    assert_eq!(cancelled.status, TaskStatus::Cancelled);
+    assert!(service
+        .transition(&task_id, TaskStatus::Running, None)
+        .is_err());
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
+fn retry_creates_new_attempt_and_keeps_old_events() {
+    let (db, service, path) = service("retry");
+    let (task, _) = service.create_or_get(input("message-retry")).unwrap();
+    let task_id = task.task_id;
+    for status in [
+        TaskStatus::Preflight,
+        TaskStatus::Queued,
+        TaskStatus::Running,
+        TaskStatus::Failed,
+    ] {
+        service.transition(&task_id, status, None).unwrap();
+    }
+    let old_attempt = get_task(&db, &task_id).unwrap().attempt_id;
+    let old_event_count = list_events(&db, &task_id).unwrap().len();
+
+    let retried = service.retry(&task_id).unwrap();
+    assert_eq!(retried.status, TaskStatus::Draft);
+    assert_ne!(retried.attempt_id, old_attempt);
+    assert!(list_events(&db, &task_id).unwrap().len() > old_event_count);
+
+    let running = service.create_or_get(input("message-running")).unwrap().0;
+    service
+        .transition(&running.task_id, TaskStatus::Preflight, None)
+        .unwrap();
+    assert!(service.retry(&running.task_id).is_err());
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
+fn restart_recovery_marks_unfinished_task_interrupted_without_success() {
+    let (db, service, path) = service("recovery");
+    let (task, _) = service.create_or_get(input("message-recovery")).unwrap();
+    let task_id = task.task_id;
+    service
+        .transition(&task_id, TaskStatus::Preflight, None)
+        .unwrap();
+    service
+        .transition(&task_id, TaskStatus::Queued, None)
+        .unwrap();
+
+    let recovered = service.recover_after_restart().unwrap();
+    assert_eq!(recovered.len(), 1);
+    assert_eq!(recovered[0].status, TaskStatus::Interrupted);
+    let events = list_events(&db, &task_id).unwrap();
+    assert!(events
+        .iter()
+        .any(|event| event.payload["reason"] == "RESTART_NO_EXECUTOR"));
+    assert!(service.recover_after_restart().unwrap().is_empty());
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
