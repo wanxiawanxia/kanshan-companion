@@ -12,6 +12,7 @@ mod error;
 mod geometry;
 mod model;
 mod single_instance;
+pub mod task_core;
 mod tray;
 mod window;
 
