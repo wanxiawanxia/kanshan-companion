@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::{Manager, WindowEvent};
@@ -12,15 +12,31 @@ mod error;
 mod geometry;
 mod model;
 mod single_instance;
+pub mod task_core;
 mod tray;
 mod window;
 
 pub fn run() {
+    let task_service = match task_core::TaskDatabase::open_default() {
+        Ok(db) => {
+            let service = Arc::new(task_core::TaskService::new(Arc::new(db)));
+            if let Err(error) = service.recover_after_restart() {
+                tracing::warn!(code = error.code(), "task recovery failed");
+            }
+            Some(service)
+        }
+        Err(error) => {
+            tracing::error!(code = error.code(), "task database unavailable");
+            None
+        }
+    };
+
     tauri::Builder::default()
         .plugin(single_instance::plugin())
         .manage(Mutex::new(app_state::ShellState::default()))
         .manage(model::ModelSettings::new())
         .manage(chat::ChatState::default())
+        .manage(task_service)
         .invoke_handler(tauri::generate_handler![
             commands::shell_get_state,
             commands::open_bubble,
@@ -33,7 +49,13 @@ pub fn run() {
             model::commands::test_model_connection,
             chat::commands::get_chat_snapshot,
             chat::commands::send_message,
-            chat::commands::cancel_chat
+            chat::commands::cancel_chat,
+            task_core::commands::task_create_from_message,
+            task_core::commands::task_get,
+            task_core::commands::task_list,
+            task_core::commands::task_events,
+            task_core::commands::task_request_cancel,
+            task_core::commands::task_retry
         ])
         .setup(|app| {
             if let Some(companion) = app.get_webview_window(window::WINDOW_LABEL) {
@@ -89,9 +111,8 @@ pub fn run() {
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
-                    if let Some(companion) = window
-                        .app_handle()
-                        .get_webview_window(window::WINDOW_LABEL)
+                    if let Some(companion) =
+                        window.app_handle().get_webview_window(window::WINDOW_LABEL)
                     {
                         let _ = window::hide(&companion);
                     } else {
@@ -100,9 +121,8 @@ pub fn run() {
                     let _ = tray::refresh(window.app_handle());
                 }
                 WindowEvent::ScaleFactorChanged { .. } => {
-                    if let Some(companion) = window
-                        .app_handle()
-                        .get_webview_window(window::WINDOW_LABEL)
+                    if let Some(companion) =
+                        window.app_handle().get_webview_window(window::WINDOW_LABEL)
                     {
                         let _ = window::reapply_after_scale(&companion);
                     }

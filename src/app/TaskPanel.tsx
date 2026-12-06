@@ -1,0 +1,104 @@
+import { TERMINAL_TASK_STATUSES, type TaskView } from "../taskCore/protocol";
+
+const STATUS_LABELS: Record<TaskView["status"], string> = {
+  DRAFT: "草稿",
+  PREFLIGHT: "预检中",
+  QUEUED: "已排队",
+  RUNNING: "执行中",
+  WAITING_APPROVAL: "等待授权",
+  SUCCEEDED: "已完成",
+  FAILED: "失败",
+  CANCELLING: "取消中",
+  CANCELLED: "已取消",
+  INTERRUPTED: "已中断 · 状态待对账"
+};
+
+const RETRYABLE: readonly TaskView["status"][] = ["FAILED", "CANCELLED", "INTERRUPTED"];
+
+interface TaskPanelProps {
+  readonly task: TaskView | null;
+  readonly available: boolean;
+  readonly busy: boolean;
+  readonly error: string | null;
+  readonly canEscalate: boolean;
+  readonly onEscalate: () => void;
+  readonly onCancel: (taskId: string) => void;
+  readonly onRetry: (taskId: string) => void;
+}
+
+export function TaskPanel({
+  task,
+  available,
+  busy,
+  error,
+  canEscalate,
+  onEscalate,
+  onCancel,
+  onRetry
+}: TaskPanelProps) {
+  if (!available && !task) {
+    return (
+      <section className="tool-task" aria-label="深度任务">
+        <div className="tool-task-head">
+          <strong>深度任务</strong>
+          <span>未连接</span>
+        </div>
+        <p className="tool-note">
+          任务持久化暂不可用（预览环境不连接桌面后端）；不会用本地假数据代替。
+        </p>
+      </section>
+    );
+  }
+
+  const terminal = task ? TERMINAL_TASK_STATUSES.includes(task.status) : false;
+  return (
+    <section className="tool-task" aria-label="深度任务">
+      <div className="tool-task-head">
+        <strong>深度任务</strong>
+        <span>{task ? STATUS_LABELS[task.status] : "未创建"}</span>
+      </div>
+      <p className="tool-note">
+        {task
+          ? "任务与事件已保存在本机；执行器尚未接入，不会自动调用工具。"
+          : "把最近一条问题升级为可恢复任务；当前只建立任务记录，不执行工具。"}
+      </p>
+      <div className="tool-task-actions">
+        {!task ? (
+          <button
+            type="button"
+            className="tool-btn"
+            disabled={busy || !canEscalate}
+            onClick={onEscalate}
+          >
+            转为深度任务
+          </button>
+        ) : null}
+        {task && !terminal && task.status !== "CANCELLING" ? (
+          <button
+            type="button"
+            className="tool-btn"
+            disabled={busy}
+            onClick={() => onCancel(task.taskId)}
+          >
+            请求取消
+          </button>
+        ) : null}
+        {task && RETRYABLE.includes(task.status) ? (
+          <button
+            type="button"
+            className="tool-btn"
+            disabled={busy}
+            onClick={() => onRetry(task.taskId)}
+          >
+            新建尝试并重试
+          </button>
+        ) : null}
+      </div>
+      {error ? (
+        <p className="tool-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}

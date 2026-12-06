@@ -132,6 +132,37 @@
   min-height: 0;
 }
 
+.tool-task {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s2) var(--s3);
+  border-top: 1px solid var(--line);
+}
+
+.tool-task-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tool-task-head strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.tool-task .tool-note {
+  margin: 0;
+}
+
+.tool-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
 .tool-memory-strip {
   padding: var(--s2) var(--s3);
   border-top: 1px solid var(--line);
