@@ -32,4 +32,4 @@
 - 验收：`cargo test --locked`、`pnpm gate`、E2E；真实场景就绪后补 Blender 前后差异与恢复记录
 - 禁止：声称真实 Blender 已通过
 - Route：标准
-- **状态：部分完成 2026-12-06**　mock 路径 Rust 111 / 前端 282 / E2E 通过；恢复入口与真实 Blender 前后差异未实现，待可丢弃场景后补验。未标记真实写操作通过。
+- **状态：mock 闭环完成 2026-12-06**　mock 路径 Rust 111 / 前端 283 / E2E 通过；已实现执行前后摘要、受限恢复入口与原 operation DONE→UNDONE；超时/上游/OUTCOME_UNKNOWN 不自动重试。真实 Blender 前后差异仍未验证，待可丢弃场景后补验；发布材料不得标记真实写入通过。
