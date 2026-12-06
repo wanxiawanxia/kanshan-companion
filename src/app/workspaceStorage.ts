@@ -26,12 +26,14 @@ const EMPTY_ONBOARDING: OnboardingSnapshot = {
 };
 const EMPTY_ROUNDTABLES: RoundtableSnapshot = {
   confirmed: [],
-  favorites: []
+  favorites: [],
+  grants: {}
 };
 
 export interface RoundtableSnapshot {
   readonly confirmed: readonly string[];
   readonly favorites: readonly string[];
+  readonly grants: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface StoredWorkspaceState {
@@ -162,11 +164,21 @@ function parseStringArray(value: unknown): string[] | null {
   return [...new Set(value)];
 }
 
+function parseGrants(value: unknown): Record<string, readonly string[]> {
+  if (!isRecord(value)) return {};
+  const grants: Record<string, readonly string[]> = {};
+  for (const [tableId, capabilities] of Object.entries(value)) {
+    const parsed = parseStringArray(capabilities);
+    if (parsed && parsed.length > 0) grants[tableId] = parsed;
+  }
+  return grants;
+}
+
 function parseRoundtableSnapshot(value: unknown): RoundtableSnapshot {
   if (!isRecord(value)) return EMPTY_ROUNDTABLES;
   const confirmed = parseStringArray(value.confirmed) ?? [];
   const favorites = parseStringArray(value.favorites) ?? [];
-  return { confirmed, favorites };
+  return { confirmed, favorites, grants: parseGrants(value.grants) };
 }
 
 function parseState(

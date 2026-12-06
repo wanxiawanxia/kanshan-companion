@@ -20,6 +20,9 @@ interface ExperienceDetailProps {
   readonly practiced: boolean;
   readonly tableConfirmed: boolean;
   readonly tableFavorite: boolean;
+  readonly grantedCapabilities: readonly string[];
+  readonly onEnableCapabilities: (capabilities: readonly string[]) => boolean;
+  readonly onDisableCapabilities: () => boolean;
   readonly onToggleAdopt: () => void;
   readonly onConfirmTable: () => boolean;
   readonly onToggleFavorite: () => boolean;
@@ -34,6 +37,9 @@ export function ExperienceDetail({
   practiced,
   tableConfirmed,
   tableFavorite,
+  grantedCapabilities,
+  onEnableCapabilities,
+  onDisableCapabilities,
   onToggleAdopt,
   onConfirmTable,
   onToggleFavorite,
@@ -171,6 +177,55 @@ export function ExperienceDetail({
       ) : null}
       {view.selectionReason ? (
         <p className="tool-note">入选理由：{view.selectionReason}</p>
+      ) : null}
+
+      {table && tableConfirmed ? (
+        <div className="tool-block">
+          <h3>可执行能力</h3>
+          {table.capabilities.tools.length === 0 ? (
+            <p className="tool-note">
+              本桌未声明可执行能力；启用 MCP 服务并重新生成实时圆桌后再试。
+            </p>
+          ) : (
+            <>
+              <ul>
+                {table.capabilities.tools.map((capability) => (
+                  <li key={capability}>{capability}</li>
+                ))}
+              </ul>
+              <p className="tool-note">
+                已启用 {grantedCapabilities.length} /{" "}
+                {table.capabilities.tools.length} 项。授权只记录在本桌，不会自动执行工具。
+              </p>
+              <div className="tool-actions">
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() =>
+                    setNotice(
+                      onEnableCapabilities(table.capabilities.tools)
+                        ? "本桌能力已启用"
+                        : "能力启用失败"
+                    )
+                  }
+                >
+                  启用全部能力
+                </button>
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() =>
+                    setNotice(
+                      onDisableCapabilities() ? "本桌能力已停用" : "停用失败"
+                    )
+                  }
+                >
+                  停用全部
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       ) : null}
 
       {table && table.consensus.length > 0 ? (

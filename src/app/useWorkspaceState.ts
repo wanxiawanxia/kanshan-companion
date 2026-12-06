@@ -55,6 +55,11 @@ export interface WorkspaceView {
   readonly setDraft: (cardId: string, value: string) => void;
   readonly confirmTable: (tableId: string) => boolean;
   readonly toggleFavorite: (tableId: string) => boolean;
+  readonly enableTableCapabilities: (
+    tableId: string,
+    capabilities: readonly string[]
+  ) => boolean;
+  readonly disableTableCapabilities: (tableId: string) => boolean;
   readonly discardLegacyDraft: () => void;
   readonly retryLoad: () => void;
   readonly clearAll: () => void;
@@ -99,6 +104,13 @@ export function useWorkspaceState(): WorkspaceView {
         for (const tableId of saved.roundtables.favorites) {
           if (saved.roundtables.confirmed.includes(tableId)) {
             result.workspace.store.favorite(tableId);
+          }
+        }
+        for (const [tableId, capabilities] of Object.entries(
+          saved.roundtables.grants
+        )) {
+          if (saved.roundtables.confirmed.includes(tableId)) {
+            result.workspace.store.enable(tableId, capabilities);
           }
         }
         setWorkspace(result.workspace);
@@ -235,6 +247,39 @@ export function useWorkspaceState(): WorkspaceView {
     [persist, roundtables, workspace]
   );
 
+  const enableTableCapabilities = useCallback(
+    (tableId: string, capabilities: readonly string[]): boolean => {
+      if (!workspace || !roundtables.confirmed.includes(tableId)) return false;
+      const result = workspace.store.enable(tableId, capabilities);
+      if (!result.ok) return false;
+      setRoundtables((current) => {
+        const next = {
+          ...current,
+          grants: { ...current.grants, [tableId]: result.granted }
+        };
+        persist({ roundtables: next });
+        return next;
+      });
+      return true;
+    },
+    [persist, roundtables.confirmed, workspace]
+  );
+
+  const disableTableCapabilities = useCallback(
+    (tableId: string): boolean => {
+      if (!workspace || !workspace.store.disable(tableId)) return false;
+      setRoundtables((current) => {
+        const grants = { ...current.grants };
+        delete grants[tableId];
+        const next = { ...current, grants };
+        persist({ roundtables: next });
+        return next;
+      });
+      return true;
+    },
+    [persist, workspace]
+  );
+
   const discardLegacyDraft = useCallback(() => {
     setLegacyDraft(null);
     persist({ legacyDraft: null });
@@ -279,6 +324,8 @@ export function useWorkspaceState(): WorkspaceView {
     setDraft,
     confirmTable,
     toggleFavorite,
+    enableTableCapabilities,
+    disableTableCapabilities,
     discardLegacyDraft,
     retryLoad,
     clearAll

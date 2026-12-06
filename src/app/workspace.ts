@@ -5,6 +5,7 @@ import type { ZhihuAnswerRef } from "../adapters/zhihu/mapping";
 import { searchZhihu } from "../zhihu/api";
 import { selectZhihuItems } from "../zhihu/select";
 import { buildTable } from "../core/build-table";
+import { listMcpServers, listMcpTools } from "../mcp/api";
 import type { Roundtable } from "../data/schema";
 import { buildExperienceCard, type ExperienceCardView } from "../experience";
 import { buildRoundtableDetail, type RoundtableDetail } from "../roundtable/detail";
@@ -94,9 +95,33 @@ export async function createLiveWorkspace(query: string): Promise<DemoWorkspace>
     if (result.kind !== "draft") {
         throw new Error("实时结果暂时无法建桌");
     }
+    const capabilities: string[] = [];
+    try {
+        for (const server of await listMcpServers()) {
+            if (!server.enabled) continue;
+            for (const tool of await listMcpTools(server.id)) {
+                capabilities.push(`${server.id}:${tool.name}`);
+            }
+        }
+    } catch {
+        // MCP 暂不可用时圆桌保持无能力声明。
+    }
+    let table = result.table;
+    if (capabilities.length > 0) {
+        table = {
+            ...table,
+            capabilities: {
+                tools: [...new Set(capabilities)],
+                permissions: [],
+                notes: "能力来自本机已启用 MCP 工具；启用后仅记录本桌授权"
+            }
+        };
+        const stored = store.upsert(table);
+        if (stored.ok) table = stored.value;
+    }
     return {
         store,
-        table: result.table,
+        table,
         experiences: refs.map((ref) => buildExperienceCard(ref)),
         snapshotNote: `实时 · 知乎开放平台 · ${new Date().toISOString().slice(0, 10)}`
     };

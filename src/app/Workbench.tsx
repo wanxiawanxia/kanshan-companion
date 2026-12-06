@@ -259,6 +259,21 @@ export function Workbench() {
                 ? ws.roundtables.favorites.includes(ws.workspace.table.id)
                 : false
             }
+            grantedCapabilities={
+              ws.workspace?.table
+                ? (ws.roundtables.grants[ws.workspace.table.id] ?? [])
+                : []
+            }
+            onEnableCapabilities={(capabilities) =>
+              ws.workspace?.table
+                ? ws.enableTableCapabilities(ws.workspace.table.id, capabilities)
+                : false
+            }
+            onDisableCapabilities={() =>
+              ws.workspace?.table
+                ? ws.disableTableCapabilities(ws.workspace.table.id)
+                : false
+            }
             onConfirmTable={() =>
               ws.workspace?.table ? ws.confirmTable(ws.workspace.table.id) : false
             }

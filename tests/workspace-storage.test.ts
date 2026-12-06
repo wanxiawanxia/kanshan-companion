@@ -79,7 +79,8 @@ describe("工作台本地存储", () => {
         onboarding: sampleOnboarding(),
         roundtables: {
           confirmed: ["draft:Blender"],
-          favorites: ["draft:Blender"]
+          favorites: ["draft:Blender"],
+          grants: { "draft:Blender": ["read_scene"] }
         }
       })
     ).toBe(true);
