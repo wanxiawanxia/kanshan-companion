@@ -52,14 +52,15 @@ describe("T13a 实践反馈", () => {
     expect(feedback.cost).toBeNull();
   });
 
-  it("同一用户同一卡只保留最新一条", () => {
+  it("同一用户同一卡保留多次实践，最新在前", () => {
     const store = createFeedbackStore();
-    store.submit(submission());
+    const first = store.submit(submission());
     const updated = store.submit(
       submission({ result: "partial", environment: "Blender 4.2" })
     );
-    expect(store.listByCard("card-axis")).toHaveLength(1);
+    expect(store.listByCard("card-axis")).toHaveLength(2);
     expect(store.listByCard("card-axis")[0]).toEqual(updated);
+    expect(store.listByCard("card-axis")[1]).toEqual(first);
     expect(updated.result).toBe("partial");
   });
 
@@ -90,13 +91,13 @@ describe("T13a 实践反馈", () => {
     expect(summary.failureFocus).toBe("Blender 4.3");
   });
 
-  it("实践快照可恢复且继续去重", () => {
+  it("实践快照恢复后继续追加记录", () => {
     const store = createFeedbackStore();
     store.submit(submission());
     const restored = createFeedbackStore({ snapshot: store.snapshot() });
     expect(restored.listByCard("card-axis")).toHaveLength(1);
     restored.submit(submission({ result: "partial" }));
-    expect(restored.listByCard("card-axis")).toHaveLength(1);
+    expect(restored.listByCard("card-axis")).toHaveLength(2);
     expect(restored.listByCard("card-axis")[0]?.result).toBe("partial");
   });
 

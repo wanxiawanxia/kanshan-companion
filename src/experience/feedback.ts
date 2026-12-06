@@ -193,11 +193,25 @@ export function parseFeedbackSnapshot(input: unknown): FeedbackSnapshot | null {
 }
 
 function uniqueRecords(records: readonly PracticeFeedback[]): PracticeFeedback[] {
-  const byKey = new Map<string, PracticeFeedback>();
+  const byId = new Map<string, PracticeFeedback>();
   for (const record of records) {
-    byKey.set(`${record.userId}|${record.cardId}`, structuredClone(record));
+    byId.set(record.feedbackId, structuredClone(record));
   }
-  return [...byKey.values()];
+  return [...byId.values()];
+}
+
+function newestFirst(records: readonly PracticeFeedback[]): PracticeFeedback[] {
+  return records
+    .map((record, index) => ({ record, index }))
+    .sort((left, right) => {
+      const leftTime = Date.parse(left.record.submittedAt);
+      const rightTime = Date.parse(right.record.submittedAt);
+      if (Number.isNaN(leftTime) || Number.isNaN(rightTime)) {
+        return right.index - left.index;
+      }
+      return rightTime - leftTime || right.index - left.index;
+    })
+    .map((entry) => entry.record);
 }
 
 export function createFeedbackStore(options: FeedbackStoreOptions = {}): FeedbackStore {
@@ -230,19 +244,14 @@ export function createFeedbackStore(options: FeedbackStoreOptions = {}): Feedbac
         submittedAt: clock.now(),
         verification: input.verification
       };
-      const index = records.findIndex(
-        (record) => record.userId === input.userId && record.cardId === input.cardId
-      );
-      if (index >= 0) {
-        records[index] = feedback;
-      } else {
-        records.push(feedback);
-      }
+      records.push(feedback);
       return structuredClone(feedback);
     },
 
     listByCard(cardId) {
-      return structuredClone(records.filter((record) => record.cardId === cardId));
+      return structuredClone(
+        newestFirst(records.filter((record) => record.cardId === cardId))
+      );
     },
 
     summary(cardId) {
