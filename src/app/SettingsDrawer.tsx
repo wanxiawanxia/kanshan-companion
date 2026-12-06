@@ -8,6 +8,7 @@ import {
   testModelConnection
 } from "../chat/modelApi";
 import type { ModelConfigView } from "../chat/protocol";
+import { McpSection } from "./McpSection";
 import { MemorySection } from "./MemorySection";
 import type { MemoryView } from "./useMemory";
 
@@ -245,6 +246,7 @@ export function SettingsDrawer({
         </section>
 
         <MemorySection memory={memory} />
+        <McpSection />
 
         <section className="tool-drawer-section">
           <h3>数据</h3>
