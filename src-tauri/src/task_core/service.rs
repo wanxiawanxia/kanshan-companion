@@ -124,6 +124,19 @@ impl TaskService {
         self.get(task_id)
     }
 
+    pub fn start_preflight(&self, task_id: &str) -> TaskResult<TaskRecord> {
+        let task = self.get(task_id)?;
+        match task.status {
+            TaskStatus::Queued => return Ok(task),
+            TaskStatus::Draft => {
+                self.transition(task_id, TaskStatus::Preflight, None)?;
+                self.transition(task_id, TaskStatus::Queued, None)
+            }
+            TaskStatus::Preflight => self.transition(task_id, TaskStatus::Queued, None),
+            _ => Err(TaskError::invalid_transition()),
+        }
+    }
+
     pub fn request_cancel(&self, task_id: &str) -> TaskResult<TaskRecord> {
         let task = self.get(task_id)?;
         match task.status {

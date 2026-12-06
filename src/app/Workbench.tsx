@@ -206,6 +206,7 @@ export function Workbench() {
                 mode: "workbench"
               });
             }}
+            onStartPreflight={(taskId) => void tasks.startPreflight(taskId)}
             onCancel={(taskId) => void tasks.cancel(taskId)}
             onRetry={(taskId) => void tasks.retry(taskId)}
           />
