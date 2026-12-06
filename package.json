@@ -1,7 +1,7 @@
 {
   "name": "kanshan-companion",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "看山·共进 —— 桌面数字伙伴（知乎黑客松 S3）",
   "packageManager": "pnpm@12.26.0",
