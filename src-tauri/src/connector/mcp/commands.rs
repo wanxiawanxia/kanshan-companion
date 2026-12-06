@@ -198,17 +198,35 @@ pub async fn mcp_confirm_write(
     let operation = get_operation(task_service.database(), &operation_id)
         .map_err(AppError::from)?;
     let task = task_service.get(&operation.task_id).map_err(AppError::from)?;
+    if task.status != TaskStatus::WaitingApproval {
+        return Err(AppError::new(
+            "TASK_INVALID_TRANSITION",
+            "任务当前不在写审批状态",
+        ));
+    }
     let plan = task_service
         .latest_plan(&operation.task_id)
         .map_err(AppError::from)?
         .ok_or_else(|| AppError::new("TASK_PLAN_MISSING", "任务还没有执行计划"))?;
-    let outcome = mcp_result(
-        runtime(&state)?
-            .confirm_write(task_service.as_ref(), &operation_id, arguments)
-            .await,
-    )?;
-    finish_writes_if_ready(task_service.as_ref(), &task, &plan)?;
-    Ok(outcome)
+    let outcome = runtime(&state)?
+        .confirm_write(task_service.as_ref(), &operation_id, arguments)
+        .await;
+    match outcome {
+        Ok(outcome) => {
+            finish_writes_if_ready(task_service.as_ref(), &task, &plan)?;
+            Ok(outcome)
+        }
+        Err(error) => {
+            if error.code == "OUTCOME_UNKNOWN" {
+                let _ = task_service.transition(
+                    &task.task_id,
+                    TaskStatus::Interrupted,
+                    None,
+                );
+            }
+            Err(AppError::new(error.code, error.message))
+        }
+    }
 }
 
 #[tauri::command]

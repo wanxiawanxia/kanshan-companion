@@ -131,6 +131,7 @@ pub struct ReadOnlyExecutionView {
     pub plan: ExecutionPlan,
     pub results: Vec<ReadOnlyStepResult>,
     pub waiting_approval: bool,
+    pub cancelled: bool,
 }
 
 fn ensure_workbench(window: &WebviewWindow) -> AppResult<()> {
@@ -369,6 +370,23 @@ pub async fn task_execute_readonly(
     let mut results = Vec::new();
     let mut has_write = false;
     for step in &plan.steps {
+        if service
+            .get(&task_id)
+            .map(|current| current.status == TaskStatus::Cancelling)
+            .unwrap_or(false)
+        {
+            let cancelled = service
+                .confirm_cancelled(&task_id, true)
+                .map_err(AppError::from)?;
+            emit_new_events(&app, &service, &task_id, previous_count)?;
+            return Ok(ReadOnlyExecutionView {
+                task: cancelled.into(),
+                plan,
+                results,
+                waiting_approval: false,
+                cancelled: true,
+            });
+        }
         if step.safety != "readOnly" {
             has_write = true;
             break;
@@ -453,6 +471,7 @@ pub async fn task_execute_readonly(
         plan,
         results,
         waiting_approval: has_write,
+        cancelled: false,
     })
 }
 

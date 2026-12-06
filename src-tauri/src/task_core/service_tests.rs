@@ -58,6 +58,24 @@ fn preflight_advances_an_existing_preflight_task() {
 }
 
 #[test]
+fn waiting_approval_can_be_cancelled_without_executor() {
+    let (db, service, path) = service("cancel-waiting");
+    let task = service.create_or_get(input("message-waiting")).unwrap().0;
+    service.start_preflight(&task.task_id).unwrap();
+    service
+        .transition(&task.task_id, TaskStatus::Running, None)
+        .unwrap();
+    service
+        .transition(&task.task_id, TaskStatus::WaitingApproval, None)
+        .unwrap();
+    let cancelled = service.request_cancel(&task.task_id).unwrap();
+    assert_eq!(cancelled.status, TaskStatus::Cancelled);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
 fn preflight_rejects_cancelled_task() {
     let (db, service, path) = service("preflight-cancelled");
     let task = service.create_or_get(input("message-cancelled")).unwrap().0;

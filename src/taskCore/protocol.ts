@@ -79,6 +79,7 @@ export interface ReadOnlyExecutionView {
   readonly plan: TaskPlan;
   readonly results: readonly ReadOnlyStepResult[];
   readonly waitingApproval: boolean;
+  readonly cancelled: boolean;
 }
 
 export function parseReadOnlyExecution(value: unknown): ReadOnlyExecutionView | null {
@@ -106,8 +107,19 @@ export function parseReadOnlyExecution(value: unknown): ReadOnlyExecutionView | 
       contentPreview: item.contentPreview
     });
   }
-  if (typeof value.waitingApproval !== "boolean") return null;
-  return { task, plan, results, waitingApproval: value.waitingApproval };
+  if (
+    typeof value.waitingApproval !== "boolean" ||
+    typeof value.cancelled !== "boolean"
+  ) {
+    return null;
+  }
+  return {
+    task,
+    plan,
+    results,
+    waitingApproval: value.waitingApproval,
+    cancelled: value.cancelled
+  };
 }
 
 export function parseTaskPlan(value: unknown): TaskPlan | null {
