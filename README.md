@@ -4,7 +4,7 @@ Windows 桌面数字伙伴，知乎黑客松 S3 参赛项目。Tauri 2 + React 1
 
 ## 立即体验（评审用）
 
-**在线下载页：** <https://wanxiawanxia.github.io/kanshan-companion/>
+**在线下载页：** <https://wanxiawanxia.github.io/lzl-kanshan/>
 
 | 方式 | 链接 | 说明 |
 |---|---|---|
