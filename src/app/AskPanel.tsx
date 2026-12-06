@@ -107,8 +107,8 @@ export function AskPanel({
         onCompositionEnd={() => {
           composing.current = false;
         }}
-        placeholder="说说你卡在哪，或直接搜经验"
-        aria-label="提问或搜索经验"
+        placeholder="说说你卡在哪，例如：Blender 渲染噪点怎么调？"
+        aria-label="提问内容"
         rows={3}
       />
       <div className="tool-ask-bar">
@@ -118,7 +118,7 @@ export function AskPanel({
               ? `依据：${contextLabel}`
               : canProcess
                 ? "回车处理 · Shift+回车换行"
-                : "没有匹配的经验"
+                : "先选一条经验，或点下方「最近经验」"
             : "未配置模型"}
         </span>
         {!configured ? (

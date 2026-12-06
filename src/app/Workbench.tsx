@@ -18,7 +18,6 @@ import {
   authorName,
   filterItems,
   itemTitle,
-  matchesQuery,
   reconcileSelectedId,
   type FilterId,
   type StageId,
@@ -58,39 +57,33 @@ export function Workbench() {
   const [contextLabel, setContextLabel] = useState<string | null>(null);
   const [memoryHits, setMemoryHits] = useState<readonly MemoryRecallHit[]>([]);
 
-  const itemsFor = useCallback(
-    (query: string, nextFilter: FilterId) =>
-      filterItems(ws.items, nextFilter, ws.adopted, ws.practiced).filter((item) =>
-        matchesQuery(item, query)
-      ),
+  // 提问框的内容只用于对话与检索，不再当作经验页的搜索词：
+  // 二者混用会让“最近经验”与经验页显示不一致（提问文本命中不了经验卡时，经验页会空）。
+  const filteredItems = useCallback(
+    (nextFilter: FilterId) =>
+      filterItems(ws.items, nextFilter, ws.adopted, ws.practiced),
     [ws.items, ws.adopted, ws.practiced]
   );
-  const visible = useMemo(
-    () => itemsFor(chat.draft, filter),
-    [itemsFor, chat.draft, filter]
-  );
+  const visible = useMemo(() => filteredItems(filter), [filteredItems, filter]);
   const effectiveSelectedId = reconcileSelectedId(visible, selectedId);
   const selected =
     visible.find((item) => item.id === effectiveSelectedId) ?? null;
 
   const handleQueryChange = useCallback(
     (value: string) => {
-      setSelectedId((current) =>
-        reconcileSelectedId(itemsFor(value, filter), current)
-      );
       chat.setDraft(value);
     },
-    [chat, itemsFor, filter]
+    [chat]
   );
 
   const handleFilterChange = useCallback(
     (nextFilter: FilterId) => {
       setSelectedId((current) =>
-        reconcileSelectedId(itemsFor(chat.draft, nextFilter), current)
+        reconcileSelectedId(filteredItems(nextFilter), current)
       );
       setFilter(nextFilter);
     },
-    [chat.draft, itemsFor]
+    [filteredItems]
   );
 
   useEffect(() => {
@@ -224,7 +217,6 @@ export function Workbench() {
             <ExperienceList
               items={ws.items}
               filter={filter}
-              query={chat.draft}
               selectedId={effectiveSelectedId}
               adopted={ws.adopted}
               practiced={ws.practiced}

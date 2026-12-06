@@ -239,7 +239,7 @@ try {
   await page
     .locator(".tool-onboarding button", { hasText: "先做哪一步" })
     .click();
-  const ask = page.getByLabel("提问或搜索经验");
+  const ask = page.getByLabel("提问内容", { exact: true });
   assert(
     (await ask.inputValue()).includes("先做哪一步"),
     "示例问题只填入提问框"
@@ -259,24 +259,29 @@ try {
 
   await page.getByRole("button", { name: "经验", exact: true }).click();
   await page.waitForSelector(".tool-items li");
+  const listCountBefore = await page.locator(".tool-items li").count();
   await page.locator(".tool-items li").nth(0).click();
+  const detailBefore = await page.locator(".tool-detail").innerText();
   await page.getByRole("button", { name: "提问", exact: true }).click();
   await ask.fill("64球");
   await page.getByRole("button", { name: "经验", exact: true }).click();
   await page.waitForSelector(".tool-items li");
-  assert((await page.locator(".tool-items li").count()) === 1, "搜索筛出第二项");
-  assert((await page.locator(".tool-detail").innerText()).includes("64球"), "筛选时详情展示有效选中项");
+  assert(
+    (await page.locator(".tool-items li").count()) === listCountBefore,
+    "提问框内容不再过滤经验列表"
+  );
+  assert(
+    (await page.locator(".tool-detail").innerText()) === detailBefore,
+    "提问输入不改变经验页选中项"
+  );
   await page.getByRole("button", { name: "提问", exact: true }).click();
   await ask.fill("");
   await page.getByRole("button", { name: "经验", exact: true }).click();
   await page.waitForSelector(".tool-items li");
-  await page.waitForFunction(() =>
-    document
-      .querySelector('.tool-items li button[aria-current="true"]')
-      ?.textContent?.includes("64球")
+  assert(
+    (await page.locator(".tool-detail").innerText()) === detailBefore,
+    "清空提问后经验页选中项保持"
   );
-  const detailAfterClear = await page.locator(".tool-detail").innerText();
-  assert(detailAfterClear.includes("64球"), "清空搜索后保留刚才的有效选中项");
   await page.locator(".tool-items li").nth(0).click();
 
   await page.getByRole("button", { name: "确认圆桌", exact: true }).click();

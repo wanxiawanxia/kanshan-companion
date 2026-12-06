@@ -126,7 +126,7 @@ export function AskPage({
         <section className="ask-recent" aria-label="最近经验">
           <div className="ask-section-head">
             <h2>最近经验</h2>
-            <span>基于知乎实时结果</span>
+            <span>来自当前工作台</span>
           </div>
           <div className="ask-index">
             {items.slice(0, 4).map((item) => (

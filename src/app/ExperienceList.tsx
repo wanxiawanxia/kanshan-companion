@@ -3,7 +3,6 @@ import {
   FILTERS,
   filterItems,
   itemTitle,
-  matchesQuery,
   modeLabel,
   timeLabel,
   type FilterId,
@@ -13,7 +12,6 @@ import {
 interface ExperienceListProps {
   readonly items: readonly ToolItem[];
   readonly filter: FilterId;
-  readonly query: string;
   readonly selectedId: string | null;
   readonly adopted: readonly string[];
   readonly practiced: readonly string[];
@@ -24,16 +22,13 @@ interface ExperienceListProps {
 export function ExperienceList({
   items,
   filter,
-  query,
   selectedId,
   adopted,
   practiced,
   onFilter,
   onSelect
 }: ExperienceListProps) {
-  const visible = filterItems(items, filter, adopted, practiced).filter((item) =>
-    matchesQuery(item, query)
-  );
+  const visible = filterItems(items, filter, adopted, practiced);
 
   return (
     <section className="tool-list" aria-label="经验">
