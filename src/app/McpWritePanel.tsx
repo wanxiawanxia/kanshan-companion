@@ -1,13 +1,21 @@
 import { useEffect, useState } from "react";
 
 import {
+  cancelMcpRestore,
   cancelMcpWrite,
+  confirmMcpRestore,
   confirmMcpWrite,
   listMcpServers,
   listMcpTools,
+  prepareMcpRestore,
   prepareMcpWrite
 } from "../mcp/api";
-import type { McpServerStatus, McpToolView, McpWritePreview } from "../mcp/protocol";
+import type {
+  McpServerStatus,
+  McpToolView,
+  McpWriteOutcome,
+  McpWritePreview
+} from "../mcp/protocol";
 import type { TaskView } from "../taskCore/protocol";
 
 interface McpWritePanelProps {
@@ -31,7 +39,9 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
   const [toolName, setToolName] = useState<string>("");
   const [argsText, setArgsText] = useState("{}");
   const [preview, setPreview] = useState<McpWritePreview | null>(null);
-  const [result, setResult] = useState<string | null>(null);
+  const [restorePreview, setRestorePreview] = useState<McpWritePreview | null>(null);
+  const [outcome, setOutcome] = useState<McpWriteOutcome | null>(null);
+  const [lastOperationId, setLastOperationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -54,7 +64,8 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
     setToolName("");
     setTools([]);
     setPreview(null);
-    setResult(null);
+    setRestorePreview(null);
+    setOutcome(null);
     setError(null);
     try {
       const items = await listMcpTools(id);
@@ -72,7 +83,8 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
     }
     setBusy(true);
     setError(null);
-    setResult(null);
+    setOutcome(null);
+    setRestorePreview(null);
     try {
       setPreview(await prepareMcpWrite(task.taskId, task.attemptId, serverId, toolName, args));
     } catch (caught) {
@@ -92,8 +104,8 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
     setBusy(true);
     setError(null);
     try {
-      const output = await confirmMcpWrite(preview.operationId, args);
-      setResult(output.content_text);
+      setOutcome(await confirmMcpWrite(preview.operationId, args));
+      setLastOperationId(preview.operationId);
       setPreview(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "写入失败");
@@ -109,9 +121,50 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
     try {
       await cancelMcpWrite(preview.operationId);
       setPreview(null);
-      setResult(null);
+      setOutcome(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "取消失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const prepareRestore = async () => {
+    if (!lastOperationId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setRestorePreview(await prepareMcpRestore(lastOperationId));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "无法准备恢复");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmRestore = async () => {
+    if (!restorePreview) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setOutcome(await confirmMcpRestore(restorePreview.operationId));
+      setRestorePreview(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "恢复失败");
+      setRestorePreview(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelRestore = async () => {
+    if (!restorePreview) return;
+    setBusy(true);
+    try {
+      await cancelMcpRestore(restorePreview.operationId);
+      setRestorePreview(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "取消恢复失败");
     } finally {
       setBusy(false);
     }
@@ -189,7 +242,33 @@ export function McpWritePanel({ task }: McpWritePanelProps) {
           准备写入
         </button>
       )}
-      {result ? <pre className="mcp-write-result">{result}</pre> : null}
+      {outcome ? (
+        <div className="mcp-write-preview" role="status">
+          <strong>{outcome.output.is_error ? "工具报告失败" : "工具返回结果"}</strong>
+          <pre className="mcp-write-result">{outcome.output.content_text}</pre>
+          <span>执行前：{JSON.stringify(outcome.before)}</span>
+          <span>执行后：{JSON.stringify(outcome.after)}</span>
+          {outcome.restore_available && lastOperationId ? (
+            <button type="button" className="tool-btn" disabled={busy} onClick={() => void prepareRestore()}>
+              准备恢复
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {restorePreview ? (
+        <div className="mcp-write-preview" role="status">
+          <strong>{restorePreview.summary}</strong>
+          <span>{restorePreview.impact}</span>
+          <div className="mcp-write-actions">
+            <button type="button" className="tool-btn primary" disabled={busy} onClick={() => void confirmRestore()}>
+              确认恢复
+            </button>
+            <button type="button" className="tool-btn" disabled={busy} onClick={() => void cancelRestore()}>
+              取消恢复
+            </button>
+          </div>
+        </div>
+      ) : null}
       {error ? (
         <p className="tool-error" role="alert">
           {error}

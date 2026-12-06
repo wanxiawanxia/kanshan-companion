@@ -4,6 +4,7 @@ import {
   parseMcpServerStatus,
   parseMcpToolOutput,
   parseMcpToolView,
+  parseMcpWriteOutcome,
   parseMcpWritePreview
 } from "../src/mcp/protocol";
 
@@ -49,6 +50,24 @@ describe("MCP read-only protocol", () => {
     };
     expect(parseMcpWritePreview(preview)?.operationId).toBe("mcp-op-1");
     expect(parseMcpWritePreview({ ...preview, arguments: [{}] })).toBeNull();
+  });
+
+  it("parses write outcome with before/after and restore availability", () => {
+    const outcome = {
+      output: {
+        server_id: "mock",
+        tool: "write_scene",
+        fetched_at_ms: 1,
+        content_text: "written",
+        structured_content: null,
+        is_error: false
+      },
+      before: { value: "" },
+      after: { value: "x" },
+      restore_available: true
+    };
+    expect(parseMcpWriteOutcome(outcome)?.restore_available).toBe(true);
+    expect(parseMcpWriteOutcome({ ...outcome, restore_available: "yes" })).toBeNull();
   });
 
   it("parses tool output as untrusted data", () => {

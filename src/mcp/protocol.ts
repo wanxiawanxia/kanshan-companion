@@ -1,5 +1,12 @@
 export type McpToolSafety = "ReadOnly" | "Write";
 
+export interface McpWriteOutcome {
+  readonly output: McpToolOutput;
+  readonly before: unknown;
+  readonly after: unknown;
+  readonly restore_available: boolean;
+}
+
 export interface McpWritePreview {
   readonly operationId: string;
   readonly serverId: string;
@@ -96,6 +103,18 @@ export function parseMcpToolView(value: unknown): McpToolView | null {
     output_schema: value.output_schema,
     destructive_hint: value.destructive_hint,
     safety: value.safety
+  };
+}
+
+export function parseMcpWriteOutcome(value: unknown): McpWriteOutcome | null {
+  if (!isRecord(value) || !("before" in value) || !("after" in value)) return null;
+  const output = parseMcpToolOutput(value.output);
+  if (!output || typeof value.restore_available !== "boolean") return null;
+  return {
+    output,
+    before: value.before,
+    after: value.after,
+    restore_available: value.restore_available
   };
 }
 
