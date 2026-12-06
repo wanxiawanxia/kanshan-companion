@@ -55,6 +55,14 @@ pub fn run() {
         }
     };
 
+    let mcp_runtime = match connector::mcp::McpRuntime::load_default() {
+        Ok(runtime) => Some(Arc::new(runtime)),
+        Err(error) => {
+            tracing::warn!(code = error.code, "MCP runtime unavailable");
+            None
+        }
+    };
+
     tauri::Builder::default()
         .plugin(single_instance::plugin())
         .manage(Mutex::new(app_state::ShellState::default()))
@@ -62,6 +70,7 @@ pub fn run() {
         .manage(chat_state)
         .manage(chat_history)
         .manage(task_service)
+        .manage(mcp_runtime)
         .invoke_handler(tauri::generate_handler![
             commands::shell_get_state,
             commands::open_bubble,
@@ -80,7 +89,12 @@ pub fn run() {
             task_core::commands::task_list,
             task_core::commands::task_events,
             task_core::commands::task_request_cancel,
-            task_core::commands::task_retry
+            task_core::commands::task_retry,
+            connector::mcp::commands::mcp_list_servers,
+            connector::mcp::commands::mcp_enable,
+            connector::mcp::commands::mcp_disable,
+            connector::mcp::commands::mcp_list_tools,
+            connector::mcp::commands::mcp_call_read_only
         ])
         .setup(|app| {
             if let Some(companion) = app.get_webview_window(window::WINDOW_LABEL) {
