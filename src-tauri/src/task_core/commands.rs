@@ -211,6 +211,22 @@ pub fn task_events(
 }
 
 #[tauri::command]
+pub fn task_start_preflight(
+    window: WebviewWindow,
+    app: AppHandle,
+    state: State<'_, Option<Arc<TaskService>>>,
+    task_id: String,
+) -> AppResult<TaskView> {
+    ensure_workbench(&window)?;
+    let service = service(&state)?;
+    ensure_main_task(&service.get(&task_id).map_err(AppError::from)?)?;
+    let previous_count = service.events(&task_id).map_err(AppError::from)?.len();
+    let task = service.start_preflight(&task_id).map_err(AppError::from)?;
+    emit_new_events(&app, &service, &task_id, previous_count)?;
+    Ok(task.into())
+}
+
+#[tauri::command]
 pub fn task_request_cancel(
     window: WebviewWindow,
     app: AppHandle,

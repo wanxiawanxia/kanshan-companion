@@ -24,6 +24,53 @@ fn input(message_id: &str) -> EscalationInput {
 }
 
 #[test]
+fn preflight_moves_draft_to_queued_and_is_idempotent() {
+    let (db, service, path) = service("preflight");
+    let task = service.create_or_get(input("message-preflight")).unwrap().0;
+    assert_eq!(task.status, TaskStatus::Draft);
+
+    let queued = service.start_preflight(&task.task_id).unwrap();
+    assert_eq!(queued.status, TaskStatus::Queued);
+    let event_count = service.events(&task.task_id).unwrap().len();
+    assert!(event_count >= 3);
+
+    let again = service.start_preflight(&task.task_id).unwrap();
+    assert_eq!(again.status, TaskStatus::Queued);
+    assert_eq!(service.events(&task.task_id).unwrap().len(), event_count);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
+fn preflight_advances_an_existing_preflight_task() {
+    let (db, service, path) = service("preflight-existing");
+    let task = service.create_or_get(input("message-existing")).unwrap().0;
+    service
+        .transition(&task.task_id, TaskStatus::Preflight, None)
+        .unwrap();
+    let queued = service.start_preflight(&task.task_id).unwrap();
+    assert_eq!(queued.status, TaskStatus::Queued);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
+fn preflight_rejects_cancelled_task() {
+    let (db, service, path) = service("preflight-cancelled");
+    let task = service.create_or_get(input("message-cancelled")).unwrap().0;
+    service.request_cancel(&task.task_id).unwrap();
+    assert_eq!(
+        service.start_preflight(&task.task_id).unwrap_err().code(),
+        "TASK_INVALID_TRANSITION"
+    );
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
 fn ambiguous_idempotency_strings_do_not_cross_sessions() {
     let (db, service, path) = service("idempotency-sessions");
     let first = EscalationInput {
