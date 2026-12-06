@@ -5,6 +5,17 @@ export interface ZhihuConfigView {
   readonly keyringAvailable: boolean;
 }
 
+export interface ZhihuQuotaView {
+  readonly apiId: string;
+  readonly name: string;
+  readonly total: number;
+  readonly used: number;
+  readonly remaining: number;
+}
+
+const SEARCH_CACHE_MS = 10 * 60 * 1000;
+const searchCache = new Map<string, { at: number; items: readonly ZhihuItem[] }>();
+
 export interface ZhihuItem {
   readonly title: string;
   readonly contentType: string;
@@ -110,6 +121,32 @@ export async function clearZhihuSecret(): Promise<ZhihuConfigView> {
 }
 
 export async function searchZhihu(query: string): Promise<readonly ZhihuItem[]> {
+  const key = query.trim();
+  const cached = searchCache.get(key);
+  if (cached && Date.now() - cached.at < SEARCH_CACHE_MS) return cached.items;
   const value = await invoke<unknown>("zhihu_search", { query, limit: 10 });
-  return parseZhihuItems(value);
+  const items = parseZhihuItems(value);
+  searchCache.set(key, { at: Date.now(), items });
+  return items;
+}
+
+export function parseZhihuQuota(value: unknown): ZhihuQuotaView | null {
+  if (!isRecord(value)) return null;
+  const total = number(value.total);
+  const used = number(value.used);
+  const remaining = number(value.remaining);
+  return {
+    apiId: text(value.apiId),
+    name: text(value.name),
+    total,
+    used,
+    remaining
+  };
+}
+
+export async function getZhihuQuota(): Promise<ZhihuQuotaView> {
+  const value = await invoke<unknown>("zhihu_quota");
+  const parsed = parseZhihuQuota(value);
+  if (!parsed) throw new Error("知乎额度格式无效");
+  return parsed;
 }
