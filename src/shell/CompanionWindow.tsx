@@ -199,7 +199,7 @@ export function CompanionWindow() {
         draggable={false}
         onError={() => setFailed(true)}
       />
-      <span className="status" role="status" aria-live="polite">
+      <span className="status sr-only" role="status" aria-live="polite">
         {shortPhaseLabel(companion.phase)}
       </span>
     </div>
