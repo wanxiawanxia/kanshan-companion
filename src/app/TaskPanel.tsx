@@ -1,4 +1,4 @@
-import { TERMINAL_TASK_STATUSES, type TaskView } from "../taskCore/protocol";
+import { TERMINAL_TASK_STATUSES, type TaskPlan, type TaskView } from "../taskCore/protocol";
 import { McpWritePanel } from "./McpWritePanel";
 
 const STATUS_LABELS: Record<TaskView["status"], string> = {
@@ -24,6 +24,8 @@ interface TaskPanelProps {
   readonly canEscalate: boolean;
   readonly onEscalate: () => void;
   readonly onStartPreflight: (taskId: string) => void;
+  readonly plan: TaskPlan | null;
+  readonly onGeneratePlan: (taskId: string) => void;
   readonly onCancel: (taskId: string) => void;
   readonly onRetry: (taskId: string) => void;
 }
@@ -36,6 +38,8 @@ export function TaskPanel({
   canEscalate,
   onEscalate,
   onStartPreflight,
+  plan,
+  onGeneratePlan,
   onCancel,
   onRetry
 }: TaskPanelProps) {
@@ -88,6 +92,16 @@ export function TaskPanel({
             预检并排队
           </button>
         ) : null}
+        {task?.status === "QUEUED" && plan?.taskId !== task.taskId ? (
+          <button
+            type="button"
+            className="tool-btn"
+            disabled={busy}
+            onClick={() => onGeneratePlan(task.taskId)}
+          >
+            生成计划
+          </button>
+        ) : null}
         {task && !terminal && task.status !== "CANCELLING" ? (
           <button
             type="button"
@@ -109,7 +123,21 @@ export function TaskPanel({
           </button>
         ) : null}
       </div>
-      {task && !terminal && task.status !== "CANCELLING" ? (
+      {task && plan?.taskId === task.taskId ? (
+        <div className="tool-task-plan" aria-label="执行计划预览">
+          <p className="tool-note">mock 计划，只用于契约验证，不会执行工具。</p>
+          <ol>
+            {plan.steps.map((step) => (
+              <li key={step.stepId}>
+                <strong>{step.title}</strong>
+                <span>{step.safety === "readOnly" ? "只读" : "写 · 后续审批"}</span>
+                <p>{step.summary}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+      {task && (task.status === "RUNNING" || task.status === "WAITING_APPROVAL") ? (
         <McpWritePanel task={task} />
       ) : null}
       {error ? (

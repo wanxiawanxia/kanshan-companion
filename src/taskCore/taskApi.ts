@@ -4,9 +4,11 @@ import {
   parseTaskEvent,
   parseTaskList,
   parseTaskMutation,
+  parseTaskPlan,
   parseTaskView,
   type TaskEventView,
   type TaskMutationView,
+  type TaskPlan,
   type TaskView
 } from "./protocol";
 
@@ -84,6 +86,16 @@ export async function listTaskEvents(taskId: string): Promise<readonly TaskEvent
       throw new TaskApiError("INVALID_TASK", "任务事件格式无效");
     }
     return events as readonly TaskEventView[];
+  });
+}
+
+export async function generateTaskPlan(taskId: string): Promise<TaskPlan> {
+  return guard(async () => {
+    const result = parseTaskPlan(
+      await invoke<unknown>("task_generate_plan", { taskId })
+    );
+    if (!result) throw new TaskApiError("INVALID_PLAN", "任务计划格式无效");
+    return result;
   });
 }
 

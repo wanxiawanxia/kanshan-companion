@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseTaskEvent,
   parseTaskMutation,
+  parseTaskPlan,
   parseTaskView,
   type TaskView
 } from "../src/taskCore/protocol";
@@ -43,5 +44,28 @@ describe("task-core protocol", () => {
     expect(event?.sequence).toBe(1);
     expect(event?.payload).toEqual({ sessionId: "main" });
     expect(parseTaskEvent({ eventId: "bad" })).toBeNull();
+  });
+
+  it("parses plan steps and rejects unsafe/malformed steps", () => {
+    const plan = {
+      taskId: "task-1",
+      sourceClientMessageId: "message-1",
+      steps: [
+        {
+          stepId: "step-1",
+          title: "读取场景",
+          tool: "read_scene",
+          safety: "readOnly",
+          summary: "不修改文件"
+        }
+      ]
+    };
+    expect(parseTaskPlan(plan)?.steps[0]?.safety).toBe("readOnly");
+    expect(
+      parseTaskPlan({
+        ...plan,
+        steps: [{ ...plan.steps[0], safety: "destructive" }]
+      })
+    ).toBeNull();
   });
 });
