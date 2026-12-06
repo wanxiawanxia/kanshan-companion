@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -96,10 +96,12 @@ impl ApprovalStore {
         let expires_at_ms = now_ms
             .checked_add(self.ttl_ms)
             .ok_or_else(|| McpError::new("APPROVAL_EXPIRED", "授权有效期无效"))?;
-        let operation_id = format!(
-            "mcp-op-{}",
-            self.next_operation_id.fetch_add(1, Ordering::Relaxed)
-        );
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|value| value.as_millis())
+            .unwrap_or(0);
+        let sequence = self.next_operation_id.fetch_add(1, Ordering::Relaxed);
+        let operation_id = format!("mcp-op-{stamp}-{sequence}");
         let approval = StoredApproval {
             server_id: server_id.to_string(),
             tool: tool.to_string(),

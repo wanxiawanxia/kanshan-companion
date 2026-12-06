@@ -307,18 +307,34 @@ impl McpRuntime {
         tasks: &TaskService,
         operation_id: &str,
     ) -> Result<WriteOutcome, McpError> {
-        let ticket = self
+        let existing_ticket = self
             .write_tickets
             .lock()
             .map_err(|_| McpError::new("INTERNAL", "写授权状态不可用"))?
-            .remove(operation_id)
-            .ok_or_else(|| McpError::new("APPROVAL_REQUIRED", "恢复授权不存在或已使用"))?;
-        let original = self
+            .remove(operation_id);
+        let original = if let Some(_) = existing_ticket {
+            Some(
+                self.restore_links
+                    .lock()
+                    .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+                    .remove(operation_id)
+                    .ok_or_else(|| McpError::new("RESTORE_UNAVAILABLE", "恢复关联不存在"))?,
+            )
+        } else {
+            self.restore_links
+                .lock()
+                .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
+                .get(operation_id)
+                .cloned()
+        };
+        let original = original.ok_or_else(|| {
+            McpError::new("APPROVAL_REQUIRED", "恢复授权不存在或已使用")
+        })?;
+        let _ = self
             .restore_links
             .lock()
             .map_err(|_| McpError::new("INTERNAL", "恢复状态不可用"))?
-            .remove(operation_id)
-            .ok_or_else(|| McpError::new("RESTORE_UNAVAILABLE", "恢复关联不存在"))?;
+            .remove(operation_id);
         let state = self
             .restores
             .lock()
@@ -326,6 +342,26 @@ impl McpRuntime {
             .get(&original)
             .cloned()
             .ok_or_else(|| McpError::new("RESTORE_UNAVAILABLE", "恢复信息已失效"))?;
+        let ticket = if let Some(ticket) = existing_ticket {
+            ticket
+        } else {
+            let operation = get_operation(tasks.database(), operation_id).map_err(task_error)?;
+            if operation.state != OperationState::Prepared {
+                return Err(McpError::new(
+                    "APPROVAL_REQUIRED",
+                    "恢复授权不存在或已使用",
+                ));
+            }
+            let restore_tool = state.restore_tool.as_deref().unwrap_or(&state.tool);
+            self.host
+                .prepare_write(
+                    &state.server_id,
+                    restore_tool,
+                    state.restore_arguments.clone(),
+                    now_ms(),
+                )
+                .await?
+        };
         transition_operation(
             tasks.database(),
             operation_id,
