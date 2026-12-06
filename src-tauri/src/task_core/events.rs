@@ -136,9 +136,6 @@ pub(crate) fn append_event_tx(
         return Err(TaskError::not_found());
     };
     let status = TaskStatus::parse(&status).ok_or_else(TaskError::invalid_input)?;
-    if super::status::is_terminal(status) {
-        return Ok(EventApplyResult::rejected(EventApplyReason::Terminal));
-    }
 
     let duplicate: Option<(String, i64, String)> = tx
         .query_row(
@@ -156,6 +153,9 @@ pub(crate) fn append_event_tx(
             return Ok(EventApplyResult::rejected(EventApplyReason::Duplicate));
         }
         return Err(TaskError::event_conflict());
+    }
+    if super::status::is_terminal(status) {
+        return Ok(EventApplyResult::rejected(EventApplyReason::Terminal));
     }
 
     let max_sequence: i64 = tx
@@ -269,6 +269,22 @@ mod tests {
         assert_eq!(events[0].sequence, 1);
         assert_eq!(events[0].kind, "TASK_CREATED");
         assert_eq!(events[1].event_id, "event-2");
+        drop(db);
+        cleanup_database(&path);
+    }
+
+    #[test]
+    fn duplicate_event_after_terminal_is_reported_as_duplicate() {
+        let path = temp_database_path("events-duplicate-terminal");
+        let db = TaskDatabase::open(&path).unwrap();
+        create_task(&db, new_task("task-3", "attempt-3")).unwrap();
+        let accepted = append_event(&db, "task-3", event("event-2", Some(2))).unwrap();
+        assert_eq!(accepted.reason, EventApplyReason::Accepted);
+        db.execute_for_test("UPDATE tasks SET status = 'SUCCEEDED' WHERE task_id = 'task-3'");
+
+        let duplicate = append_event(&db, "task-3", event("event-2", Some(2))).unwrap();
+        assert_eq!(duplicate.reason, EventApplyReason::Duplicate);
+        assert_eq!(list_events(&db, "task-3").unwrap().len(), 2);
         drop(db);
         cleanup_database(&path);
     }

@@ -43,7 +43,9 @@ export function TaskPanel({
           <strong>深度任务</strong>
           <span>未连接</span>
         </div>
-        <p className="tool-note">任务持久化需要桌面应用；预览环境不创建任务。</p>
+        <p className="tool-note">
+          任务持久化暂不可用（预览环境不连接桌面后端）；不会用本地假数据代替。
+        </p>
       </section>
     );
   }

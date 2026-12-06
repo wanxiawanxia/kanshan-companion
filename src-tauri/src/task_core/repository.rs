@@ -101,11 +101,12 @@ pub fn get_task(db: &TaskDatabase, task_id: &str) -> TaskResult<TaskRecord> {
 
 pub(crate) fn find_by_idempotency_key_with_conn(
     conn: &Connection,
+    session_id: &str,
     key: &str,
 ) -> TaskResult<Option<TaskRecord>> {
     conn.query_row(
-        &format!("SELECT {TASK_COLUMNS} FROM tasks WHERE idempotency_key = ?1"),
-        [key],
+        &format!("SELECT {TASK_COLUMNS} FROM tasks WHERE session_id = ?1 AND idempotency_key = ?2"),
+        params![session_id, key],
         map_task_row,
     )
     .optional()
@@ -152,7 +153,8 @@ pub fn create_task_idempotent(db: &TaskDatabase, task: NewTask) -> TaskResult<(T
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(TaskError::from)?;
 
-    if let Some(existing) = find_by_idempotency_key_with_conn(&transaction, &task.idempotency_key)?
+    if let Some(existing) =
+        find_by_idempotency_key_with_conn(&transaction, &task.session_id, &task.idempotency_key)?
     {
         return Ok((existing, false));
     }

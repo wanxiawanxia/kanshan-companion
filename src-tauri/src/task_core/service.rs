@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rusqlite::{params, TransactionBehavior};
+use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde_json::json;
 
 use super::events::{append_event_tx, list_events, AppendEvent, TaskEventRecord};
@@ -122,10 +122,14 @@ impl TaskService {
 
     pub fn request_cancel(&self, task_id: &str) -> TaskResult<TaskRecord> {
         let task = self.get(task_id)?;
-        if task.status == TaskStatus::Cancelling || task.status == TaskStatus::Cancelled {
-            return Ok(task);
+        match task.status {
+            TaskStatus::Cancelled | TaskStatus::Cancelling => Ok(task),
+            TaskStatus::Draft | TaskStatus::Preflight | TaskStatus::Queued => {
+                self.transition(task_id, TaskStatus::Cancelling, None)?;
+                self.confirm_cancelled(task_id, true)
+            }
+            _ => self.transition(task_id, TaskStatus::Cancelling, None),
         }
-        self.transition(task_id, TaskStatus::Cancelling, None)
     }
 
     pub fn confirm_cancelled(
@@ -141,18 +145,30 @@ impl TaskService {
     }
 
     pub fn retry(&self, task_id: &str) -> TaskResult<TaskRecord> {
-        let current = self.get(task_id)?;
+        let mut conn = self.db.lock()?;
+        let transaction = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(TaskError::from)?;
+        let current: Option<(String, i64)> = transaction
+            .query_row(
+                "SELECT status, row_version FROM tasks WHERE task_id = ?1",
+                [task_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(TaskError::from)?;
+        let Some((current_status, row_version)) = current else {
+            return Err(TaskError::not_found());
+        };
+        let current_status =
+            TaskStatus::parse(&current_status).ok_or_else(TaskError::invalid_input)?;
         if !matches!(
-            current.status,
+            current_status,
             TaskStatus::Failed | TaskStatus::Cancelled | TaskStatus::Interrupted
         ) {
             return Err(TaskError::invalid_transition());
         }
 
-        let mut conn = self.db.lock()?;
-        let transaction = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(TaskError::from)?;
         let attempt_no: i64 = transaction
             .query_row(
                 "SELECT COALESCE(MAX(attempt_no), 0) + 1 FROM task_attempts WHERE task_id = ?1",
@@ -169,20 +185,23 @@ impl TaskService {
                 params![attempt_id, task_id, attempt_no, now],
             )
             .map_err(TaskError::from)?;
-        transaction
+        let changed = transaction
             .execute(
                 "UPDATE tasks SET attempt_id = ?1, status = 'DRAFT', updated_at = ?2, \
-                 row_version = row_version + 1 WHERE task_id = ?3",
-                params![attempt_id, now, task_id],
+                 row_version = row_version + 1 WHERE task_id = ?3 AND row_version = ?4",
+                params![attempt_id, now, task_id, row_version],
             )
             .map_err(TaskError::from)?;
+        if changed != 1 {
+            return Err(TaskError::event_conflict());
+        }
         append_event_tx(
             &transaction,
             task_id,
             AppendEvent {
                 event_id: new_id("event"),
                 kind: "STATUS_CHANGED".into(),
-                payload: json!({"from": current.status.as_str(), "to": "DRAFT", "attemptNo": attempt_no}),
+                payload: json!({"from": current_status.as_str(), "to": "DRAFT", "attemptNo": attempt_no}),
                 sequence: None,
                 occurred_at: now,
             },
@@ -198,31 +217,48 @@ impl TaskService {
             if is_terminal(task.status) {
                 continue;
             }
-            let reason = match task.status {
-                TaskStatus::Running | TaskStatus::Cancelling => "OUTCOME_UNKNOWN",
-                TaskStatus::WaitingApproval => "APPROVAL_EXPIRED",
-                _ => "RESTART_NO_EXECUTOR",
-            };
-            recovered.push(self.recover_one(&task, reason)?);
+            recovered.push(self.recover_one(&task.task_id)?);
         }
         Ok(recovered)
     }
 
-    fn recover_one(&self, task: &TaskRecord, reason: &str) -> TaskResult<TaskRecord> {
+    fn recover_one(&self, task_id: &str) -> TaskResult<TaskRecord> {
         let mut conn = self.db.lock()?;
         let transaction = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(TaskError::from)?;
+        let current: Option<(String, i64)> = transaction
+            .query_row(
+                "SELECT status, row_version FROM tasks WHERE task_id = ?1",
+                [task_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(TaskError::from)?;
+        let Some((status, row_version)) = current else {
+            return Err(TaskError::not_found());
+        };
+        let status = TaskStatus::parse(&status).ok_or_else(TaskError::invalid_input)?;
+        if is_terminal(status) {
+            drop(transaction);
+            drop(conn);
+            return self.get(task_id);
+        }
+        let reason = match status {
+            TaskStatus::Running | TaskStatus::Cancelling => "OUTCOME_UNKNOWN",
+            TaskStatus::WaitingApproval => "APPROVAL_EXPIRED",
+            _ => "RESTART_NO_EXECUTOR",
+        };
         let now = now_timestamp();
         for kind in ["STATUS_CHANGED", "RECOVERY_RECONCILED"] {
             let payload = if kind == "STATUS_CHANGED" {
-                json!({"from": task.status.as_str(), "to": "INTERRUPTED", "reason": reason})
+                json!({"from": status.as_str(), "to": "INTERRUPTED", "reason": reason})
             } else {
                 json!({"reason": reason, "outcomeUnknown": reason == "OUTCOME_UNKNOWN"})
             };
             append_event_tx(
                 &transaction,
-                &task.task_id,
+                task_id,
                 AppendEvent {
                     event_id: new_id("event"),
                     kind: kind.into(),
@@ -232,16 +268,19 @@ impl TaskService {
                 },
             )?;
         }
-        transaction
+        let changed = transaction
             .execute(
                 "UPDATE tasks SET status = 'INTERRUPTED', updated_at = ?1, \
-                 row_version = row_version + 1 WHERE task_id = ?2",
-                params![now, task.task_id],
+                 row_version = row_version + 1 WHERE task_id = ?2 AND row_version = ?3",
+                params![now, task_id, row_version],
             )
             .map_err(TaskError::from)?;
+        if changed != 1 {
+            return Err(TaskError::event_conflict());
+        }
         transaction.commit().map_err(TaskError::from)?;
         drop(conn);
-        self.get(&task.task_id)
+        self.get(task_id)
     }
 }
 
@@ -256,7 +295,8 @@ fn now_timestamp() -> String {
 fn new_id(prefix: &str) -> String {
     let sequence = ID_COUNTER.fetch_add(1, Ordering::Relaxed);
     format!(
-        "{prefix}-{}-{sequence}",
+        "{prefix}-{}-{}-{sequence}",
+        std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|duration| duration.as_millis())

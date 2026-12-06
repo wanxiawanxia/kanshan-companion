@@ -193,11 +193,11 @@ try {
   assert((await page.locator(".page-desc").count()) === 0, "无说明块");
   assert(initial.includes("未配置模型"), "模型状态可见");
   await page.waitForFunction(() =>
-    document.querySelector(".tool-task")?.textContent?.includes("预览环境不创建任务")
+    document.querySelector(".tool-task")?.textContent?.includes("任务持久化暂不可用")
   );
   assert(
     (await page.locator(".tool-task").innerText()).includes("深度任务"),
-    "任务面板如实说明预览环境不创建任务"
+    "任务面板如实说明任务持久化不可用"
   );
   assert(
     (await page.locator(".tool-detail").innerText()).includes("这桌暂无分歧"),

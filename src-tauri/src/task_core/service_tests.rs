@@ -24,6 +24,31 @@ fn input(message_id: &str) -> EscalationInput {
 }
 
 #[test]
+fn ambiguous_idempotency_strings_do_not_cross_sessions() {
+    let (db, service, path) = service("idempotency-sessions");
+    let first = EscalationInput {
+        session_id: "a:b".into(),
+        message_id: "c".into(),
+        module_version: "v1".into(),
+        project_id: None,
+        mode: "workbench".into(),
+    };
+    let second = EscalationInput {
+        session_id: "a".into(),
+        message_id: "b:c".into(),
+        module_version: "v1".into(),
+        project_id: None,
+        mode: "workbench".into(),
+    };
+    let first_task = service.create_or_get(first).unwrap().0;
+    let second_task = service.create_or_get(second).unwrap().0;
+    assert_ne!(first_task.task_id, second_task.task_id);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
 fn repeated_escalation_returns_same_task() {
     let (db, service, path) = service("idempotent");
     let first = service.create_or_get(input("message-1")).unwrap();
@@ -65,6 +90,19 @@ fn concurrent_escalations_create_only_one_task() {
         .collect();
     assert!(ids.iter().all(|id| id == &ids[0]));
     assert_eq!(service.list_by_session("session-1").unwrap().len(), 1);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+}
+
+#[test]
+fn draft_cancel_completes_without_an_executor() {
+    let (db, service, path) = service("draft-cancel");
+    let (task, _) = service
+        .create_or_get(input("message-draft-cancel"))
+        .unwrap();
+    let cancelled = service.request_cancel(&task.task_id).unwrap();
+    assert_eq!(cancelled.status, TaskStatus::Cancelled);
     drop(service);
     drop(db);
     cleanup_database(&path);
