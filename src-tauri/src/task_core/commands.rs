@@ -7,10 +7,13 @@ use crate::error::{AppError, AppResult};
 use crate::window::WORKBENCH_LABEL;
 
 use crate::chat::ChatHistory;
+use crate::connector::mcp::McpRuntime;
 use crate::model::{ModelClient, ModelMessage, ModelSettings, StreamEvent};
 
 use super::events::TaskEventRecord;
-use super::planner::{parse_model_plan, ExecutionPlan, PLAN_SYSTEM_PROMPT};
+use super::planner::{
+    parse_model_plan, ExecutionPlan, ToolBinding, PLAN_SYSTEM_PROMPT,
+};
 use super::repository::TaskRecord;
 use super::{EscalationInput, TaskService};
 
@@ -221,6 +224,7 @@ pub async fn task_generate_plan(
     state: State<'_, Option<Arc<TaskService>>>,
     history: State<'_, Option<ChatHistory>>,
     settings: State<'_, ModelSettings>,
+    mcp: State<'_, Option<Arc<McpRuntime>>>,
     task_id: String,
 ) -> AppResult<ExecutionPlan> {
     ensure_workbench(&window)?;
@@ -245,6 +249,35 @@ pub async fn task_generate_plan(
             AppError::new("TASK_SOURCE_MESSAGE_NOT_FOUND", "找不到任务来源消息")
         })?;
 
+    let runtime = mcp.as_ref().ok_or_else(|| {
+        AppError::new("MCP_UNAVAILABLE", "MCP 运行时不可用")
+    })?;
+    let mut catalog = Vec::new();
+    for server in runtime.list_servers().into_iter().filter(|server| server.enabled) {
+        let tools = runtime
+            .list_tools(&server.id)
+            .await
+            .map_err(|error| AppError::new(error.code, error.message))?;
+        for tool in tools {
+            catalog.push(ToolBinding {
+                server_id: server.id.clone(),
+                name: tool.name,
+                safety: match tool.safety {
+                    crate::connector::mcp::ToolSafety::ReadOnly => "readOnly".into(),
+                    crate::connector::mcp::ToolSafety::Write => "write".into(),
+                },
+                input_schema: tool.input_schema,
+            });
+        }
+    }
+    if catalog.is_empty() {
+        return Err(AppError::new(
+            "MCP_TOOL_CATALOG_EMPTY",
+            "没有已启用的 MCP 工具，无法生成可执行计划",
+        ));
+    }
+    let catalog_json = serde_json::to_string(&catalog)
+        .map_err(|_| AppError::new("PLAN_INVALID", "工具目录格式无效"))?;
     let config = settings.config_snapshot()?;
     let key = settings.key()?;
     let client = ModelClient::new()?;
@@ -256,7 +289,7 @@ pub async fn task_generate_plan(
             vec![
                 ModelMessage::system(PLAN_SYSTEM_PROMPT),
                 ModelMessage::user(format!(
-                    "为下面的用户请求生成执行计划，只返回 JSON：\n{}",
+                    "可用工具目录（只能使用其中 serverId/tool/safety）：\n{catalog_json}\n\n用户请求：\n{}",
                     source.text
                 )),
             ],
@@ -268,7 +301,7 @@ pub async fn task_generate_plan(
             },
         )
         .await?;
-    let plan = parse_model_plan(&task, &raw).map_err(|_| {
+    let plan = parse_model_plan(&task, &raw, &catalog).map_err(|_| {
         AppError::new("PLAN_INVALID", "模型没有返回有效的执行计划")
     })?;
     let previous_count = service.events(&task_id).map_err(AppError::from)?.len();

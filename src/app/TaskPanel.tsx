@@ -131,6 +131,9 @@ export function TaskPanel({
               <li key={step.stepId}>
                 <strong>{step.title}</strong>
                 <span>{step.safety === "readOnly" ? "只读" : "写 · 后续审批"}</span>
+                {step.tool ? (
+                  <span>{step.serverId ? `${step.serverId} · ${step.tool}` : step.tool}</span>
+                ) : null}
                 <p>{step.summary}</p>
               </li>
             ))}
