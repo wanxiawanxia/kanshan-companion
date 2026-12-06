@@ -1,7 +1,8 @@
 import demoSnapshot from "../data/demo-snapshot.json";
-import { createZhihuSource } from "../adapters/zhihu";
+import { createZhihuSource, type ZhihuSource } from "../adapters/zhihu";
 import { toZhihuAnswerRef, type RawZhihuItem } from "../adapters/zhihu/raw";
 import type { ZhihuAnswerRef } from "../adapters/zhihu/mapping";
+import { searchZhihu } from "../zhihu/api";
 import { buildTable } from "../core/build-table";
 import type { Roundtable } from "../data/schema";
 import { buildExperienceCard, type ExperienceCardView } from "../experience";
@@ -45,6 +46,58 @@ export async function tryLoadWorkspace(
   } catch {
     return { ok: false };
   }
+}
+
+export async function createLiveWorkspace(query: string): Promise<DemoWorkspace> {
+    const trimmed = query.trim();
+    if (!trimmed) throw new Error("检索词不能为空");
+    const runner = {
+        searchZhihu: async ({ query: value, limit }: { query: string; limit: number }) => {
+            const items = await searchZhihu(value);
+            return items.slice(0, limit).map<RawZhihuItem>((item) => ({
+                ContentID: item.contentId,
+                ContentType: item.contentType,
+                Title: item.title,
+                ContentText: item.excerpt,
+                Url: item.url,
+                AuthorName: item.authorName,
+                AuthorBadgeText: item.authorBadge
+            }));
+        }
+    };
+    const source = createZhihuSource({ mode: "live", runner });
+    const refs = await source.searchAnswers({ query: trimmed, limit: 10 });
+    if (refs.length < 3) {
+        throw new Error("实时结果不足 3 条，暂时无法建桌");
+    }
+    const staticSource: ZhihuSource = {
+        async searchAnswers() {
+            return refs;
+        }
+    };
+    const store = createRoundtableStore();
+    const result = await buildTable(
+        {
+            query: trimmed,
+            curator: {
+                display: "看山整理",
+                profile_ref: null,
+                badges: [],
+                role: "AI 起草",
+                verified: false
+            }
+        },
+        { source: staticSource, store, clock: { now: () => new Date().toISOString() } }
+    );
+    if (result.kind !== "draft") {
+        throw new Error("实时结果暂时无法建桌");
+    }
+    return {
+        store,
+        table: result.table,
+        experiences: refs.map((ref) => buildExperienceCard(ref)),
+        snapshotNote: `实时 · 知乎开放平台 · ${new Date().toISOString().slice(0, 10)}`
+    };
 }
 
 export async function createDemoWorkspace(): Promise<DemoWorkspace> {

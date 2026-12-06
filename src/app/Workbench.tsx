@@ -190,6 +190,9 @@ export function Workbench() {
             onProcess={() => void onProcess()}
             onQueryChange={handleQueryChange}
             onOpenSettings={() => setDrawerOpen(true)}
+            onLiveSearch={() => void ws.searchLive(chat.draft)}
+            liveLoading={ws.liveLoading}
+            liveError={ws.liveError}
           />
           <TaskPanel
             task={tasks.current}
