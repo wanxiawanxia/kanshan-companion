@@ -188,6 +188,85 @@ async fn read_only_calls_directly_and_write_requires_one_shot_ticket() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn write_runtime_links_ticket_to_task_operation_and_cancel() {
+    use crate::connector::mcp::McpRuntime;
+    use crate::task_core::operations::get_operation;
+    use crate::task_core::test_support::{cleanup_database, temp_database_path};
+    use crate::task_core::{EscalationInput, TaskDatabase, TaskService};
+
+    let marker = marker_path("runtime-write");
+    let host = mock_host(&marker, Duration::from_secs(2)).await;
+    let path = temp_database_path("mcp-runtime-write");
+    let db = Arc::new(TaskDatabase::open(&path).unwrap());
+    let service = TaskService::new(Arc::clone(&db));
+    let task = service
+        .create_or_get(EscalationInput {
+            session_id: "main".into(),
+            message_id: "write-runtime".into(),
+            module_version: "v1".into(),
+            project_id: None,
+            mode: "workbench".into(),
+        })
+        .unwrap()
+        .0;
+    let runtime = McpRuntime::new(host);
+
+    let preview = runtime
+        .prepare_write(
+            &service,
+            &task.task_id,
+            &task.attempt_id,
+            "mock",
+            "write_scene",
+            args(),
+        )
+        .await
+        .unwrap();
+    assert!(preview.summary.contains("write_scene"));
+    let output = runtime
+        .confirm_write(&service, &preview.operation_id, args())
+        .await
+        .unwrap();
+    assert_eq!(output.content_text, "written");
+    assert_eq!(
+        get_operation(&db, &preview.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::Done
+    );
+
+    let cancelled = runtime
+        .prepare_write(
+            &service,
+            &task.task_id,
+            &task.attempt_id,
+            "mock",
+            "write_scene",
+            args(),
+        )
+        .await
+        .unwrap();
+    runtime
+        .cancel_write(&service, &cancelled.operation_id)
+        .unwrap();
+    assert_eq!(
+        runtime
+            .confirm_write(&service, &cancelled.operation_id, args())
+            .await
+            .unwrap_err()
+            .code,
+        "APPROVAL_REQUIRED"
+    );
+    assert_eq!(
+        get_operation(&db, &cancelled.operation_id).unwrap().state,
+        crate::task_core::operations::OperationState::Failed
+    );
+    drop(runtime);
+    drop(service);
+    drop(db);
+    cleanup_database(&path);
+    let _ = fs::remove_file(marker);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn contracts_expose_identity_schema_source_time_and_safe_preview() {
     let marker = marker_path("contracts");
     let host = mock_host(&marker, Duration::from_secs(2)).await;
